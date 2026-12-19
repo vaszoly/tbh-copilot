@@ -98,6 +98,28 @@
  return out;
  }
 
+ // A saved item's full stat package: base/inherents plus its already-rolled
+ // decorations/engravings/inscriptions.  Every call that adds or removes an
+ // item must use this, otherwise comparisons silently keep the old item's
+ // affixes in the totals or drop the new item's affixes.
+ function itemStatLines(itemSave, gearKey) {
+ const key = gearKey || (itemSave && itemSave.ItemKey);
+ const out = gearStatLines(key, itemSave);
+ if (!itemSave) return out;
+ const MODS = ['FLAT', 'ADDITIVE', 'MULTIPLICATIVE'];
+ for (const e of itemSave.EnchantData || []) {
+ if (!e) continue;
+ const stNum = Number(e.StatType), val = Number(e.Value);
+ if (stNum > 0 && Number.isFinite(val)) {
+ const st = DB.statTypes && DB.statTypes[String(stNum)];
+ if (st) out.push([st, MODS[Number(e.ModType) || 0] || 'FLAT', val]);
+ } else if (e.StatModKey) {
+ const sm = DB.statMods[`${e.StatModKey}:${e.Tier}`];
+ if (sm) out.push([sm.st, sm.mt, Number(e.Value) || 0]);
+ }
+ }
+ return out;
+ }
  function relicStatLines(psd) {
  const out = [];
  const slots = (((psd || {}).relicEquipSaveData || {}).ReliquarySlots || []).slice(0, 2);
@@ -144,21 +166,7 @@
  for (const uid of heroSave.equippedItemIds || []) {
  if (!uid) continue;
  const si = ism[uid]; if (!si) continue;
- for (const [st, mt, v] of gearStatLines(si.ItemKey, si)) add(st, mt, v);
-
- for (const e of si.EnchantData || []) {
- if (!e) continue;
- // 1.03+ decorations/engravings/inscriptions are stored as raw stat rolls:
- //   { MaterialKey, StatType, ModType, Value, ... }.
- // The old StatModKey lookup only applies to legacy enchant entries.
- const stNum = Number(e.StatType), val = Number(e.Value);
- if (stNum > 0 && Number.isFinite(val)) {
- const st = DB.statTypes && DB.statTypes[String(stNum)];
- if (st) add(st, ['FLAT', 'ADDITIVE', 'MULTIPLICATIVE'][Number(e.ModType) || 0] || 'FLAT', val);
- } else if (e.StatModKey) {
- const sm = DB.statMods[`${e.StatModKey}:${e.Tier}`]; if (sm) add(sm.st, sm.mt, e.Value || 0);
- }
- }
+ for (const [st, mt, v] of itemStatLines(si, si.ItemKey)) add(st, mt, v);
  }
  for (const a of psd.attributeSaveDatas || []) {
  if (!a.Level || a.Level <= 0) continue;
@@ -333,12 +341,15 @@
  const c = {}; for (const [st, mods] of Object.entries(base.contrib)) { c[st] = {}; for (const [mt, arr] of Object.entries(mods)) c[st][mt] = arr.slice(); }
  const rm = (st, mt, v) => { if (c[st] && c[st][mt]) { const i = c[st][mt].indexOf(v); if (i >= 0) c[st][mt].splice(i, 1); } };
  const oldItem = oldUid ? ism[oldUid] : null;
- if (oldKey) for (const [st, mt, v] of gearStatLines(oldKey, oldItem)) rm(st, mt, v);
- if (newGearKey) for (const [st, mt, v] of gearStatLines(newGearKey, newItem)) { (c[st] = c[st]||{})[mt] = (c[st][mt]||[]); c[st][mt].push(v); }
+ if (oldKey) for (const [st, mt, v] of itemStatLines(oldItem, oldKey)) rm(st, mt, v);
+ if (newGearKey) for (const [st, mt, v] of itemStatLines(newItem, newGearKey)) { (c[st] = c[st]||{})[mt] = (c[st][mt]||[]); c[st][mt].push(v); }
  const s2 = aggregate(c);
  const next = { dps: effDpsOf(heroSave, psd, s2), ehp: ehp(s2, stageLevel, dmg), power: effPower(heroSave, psd, s2, stageLevel, dmg) };
  return { base: { dps: base.dps, ehp: base.ehp, power: base.power },
- next, dPower: next.power - base.power, dDps: next.dps - base.dps, dEhp: next.ehp - base.ehp };
+ next, dPower: next.power - base.power, dDps: next.dps - base.dps, dEhp: next.ehp - base.ehp,
+ dPowerPct: base.power ? (next.power - base.power) / base.power * 100 : null,
+ dDpsPct: base.dps ? (next.dps - base.dps) / base.dps * 100 : null,
+ dEhpPct: base.ehp ? (next.ehp - base.ehp) / base.ehp * 100 : null };
  }
 
  const cumXP = (() => { const cum = [0]; for (let i = 0; i < DB.levels.length; i++) cum.push(cum[i] + (DB.levels[i]||0)); return cum; })();
@@ -665,9 +676,9 @@
  return { nodes, bounds: DB.runeBounds, edges: DB.runeTree.edges, firstDpsPath: plan.firstDpsPath };
  }
 
- function decodeItem(itemKey) {
+ function decodeItem(itemKey, itemSave) {
  const idb = DB.items[itemKey] || {};
- return { itemKey, gearType: idb.gt, grade: idb.grade, level: idb.lvl, lines: gearStatLines(itemKey) };
+ return { itemKey, gearType: idb.gt, grade: idb.grade, level: idb.lvl, lines: itemStatLines(itemSave, itemKey) };
  }
  function slotGearType(heroKey, slot) {
  const h = DB.heroes[heroKey] || {};
@@ -692,21 +703,22 @@
  for (const it of psd.itemSaveDatas||[]) {
  const idb = DB.items[it.ItemKey]; if (!idb || idb.gt !== gt) continue;
  if (it.UniqueId !== curUid && equippedUids.has(it.UniqueId)) continue;
- cands.push(it.ItemKey);
+ cands.push(it);
  }
 
- let best = { key: curKey, dPower: 0 };
- for (const ck of cands) {
- if (ck === curKey) continue;
- const d = powerDelta(hs, psd, slot, ck, rstats, stageLevel);
- if (d.dPower > best.dPower + 1e-6) best = { key: ck, dPower: d.dPower, detail: d };
+ let best = { uid: curUid, key: curKey, item: null, dPower: 0 };
+ for (const ci of cands) {
+ if (ci.UniqueId === curUid) continue;
+ const d = powerDelta(hs, psd, slot, ci.ItemKey, rstats, stageLevel, ci);
+ if (d.dPower > best.dPower + 1e-6) best = { uid: ci.UniqueId, key: ci.ItemKey, item: ci, dPower: d.dPower, detail: d };
  }
+ const curItem = curUid ? ism[curUid] : null;
  result.push({
  heroKey: hk, slot, gearType: gt,
- current: curKey ? decodeItem(curKey) : null,
- best: best.key && best.key !== curKey ? Object.assign(decodeItem(best.key), { dPower: best.dPower }) : null,
+ current: curKey ? decodeItem(curKey, curItem) : null,
+ best: best.uid && best.uid !== curUid ? Object.assign(decodeItem(best.key, best.item), { dPower: best.dPower }) : null,
  empty: !curKey,
- worth: !!(best.key && best.key !== curKey && best.dPower > 0),
+ worth: !!(best.uid && best.uid !== curUid && best.dPower > 0),
  });
  }
  }
@@ -1353,7 +1365,7 @@
  bestFarm, idleInfo, levelInfo, survival, stageDanger, partyComp, enchantAdvisor, affixAdvice, affixCandidates, ownedMaterialCounts, apAdvisor,
  xpForecast, petAdvisor, alchemyValue, gearProgression, runeROI, goldPlan, goalPlan, synthesisPlan, forecast,
  collect, aggregate, dps, ehp, power, mitigation,
- runeContrib, relicStatLines, gold, party, heroSaveMap, gearStatLines, expToNext, partyExp, totalClears, stageClearCount, playerLogClearTimes, unlockedPlagueKeys, plagueInfo, cumXP, ticksToUnix, stageUnlocked,
+ runeContrib, itemStatLines, relicStatLines, gold, party, heroSaveMap, gearStatLines, expToNext, partyExp, totalClears, stageClearCount, playerLogClearTimes, unlockedPlagueKeys, plagueInfo, cumXP, ticksToUnix, stageUnlocked,
  bestParkStage, refStageLevel, refDamage, projectLevel, fitFactor,
  bandOfLevel, dropBands, dropStages, favFarm, chestInfo, chestPlan, inventory, storageGrid,
  OFFLINE_RUNES: { gold: OFFLINE_GOLD_RUNES, exp: OFFLINE_EXP_RUNES, unlock: OFFLINE_UNLOCK_RUNE } };

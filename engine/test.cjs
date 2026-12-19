@@ -201,6 +201,17 @@ const affixPsd = { ...psd, itemSaveDatas: (psd.itemSaveDatas || []).map(it => it
 const affixAfter = E.heroStats(affixHero, affixPsd, undefined, 23);
 ok((affixAfter.stats.FireResistance || 0) === (affixBase.stats.FireResistance || 0) + 5, 'raw EnchantData StatType/Value affixes contribute to stats');
 
+const pdUid = (affixHero.equippedItemIds || []).find(Boolean);
+const pdSlot = (affixHero.equippedItemIds || []).indexOf(pdUid);
+const pdPsd = { ...psd, itemSaveDatas: (psd.itemSaveDatas || []).map(it => it.UniqueId === pdUid
+  ? { ...it, EnchantData: [{ StatType: 1, ModType: 0, Value: 500, MaterialKey: 110001, Tier: 1, RecipeType: 0 }] } : it) };
+const pdItem = pdPsd.itemSaveDatas.find(it => it.UniqueId === pdUid);
+const pdSame = E.powerDelta(affixHero, pdPsd, pdSlot, pdItem.ItemKey, undefined, undefined, pdItem);
+ok(Math.abs(pdSame.dDps) < 1e-6, 'powerDelta re-equipping the same item is neutral including its affixes');
+const pdNoAffix = E.powerDelta(affixHero, pdPsd, pdSlot, pdItem.ItemKey);
+ok(pdNoAffix.dDps < -1, 'powerDelta removes the old item affixes when replacing it');
+ok((E.itemStatLines(pdItem, pdItem.ItemKey).some(x => x[0] === 'AttackDamage' && x[2] === 500)), 'itemStatLines carries the rolled affix package');
+
 const advice = E.affixAdvice(psd, 23);
 eq(advice.totalOpen, r.enchant.totalOpen, 'affix plan agrees with the enchant-slot count');
 ok(advice.perHero.length > 0 && advice.perHero.every(h => h.openByType && h.items.length), 'affix plan reports open slot types per item');
