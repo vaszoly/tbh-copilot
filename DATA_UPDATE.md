@@ -102,9 +102,11 @@ the historical wiki mirror, but prints a notice that the mirror stops at
   `StatType`/`ModType`/`Value`, and defense buckets use the same per-mille rules.
 - The hero sheet exposes the factor-by-factor auto DPS calculation and shows the
   estimated active-skill part separately.
-- Records now use aggregate Type 13 `StageClear` (filtered to total-content rows),
-  not Type 15 `PlayTime`. Old Type-15-derived samples are invalidated on first
-  load; true manual records are kept.
+- Records no longer derive clear times from save deltas — those are averages
+  and produced false PBs. The only exact source is the game's Player.log
+  (`[Combat] Cleared Stage ... (Ns)`); the Records tab imports/watches it, and
+  manual entries remain. Type 13 `StageClear` is still used for farm
+  calibration, not as a record.
 - The farm table and item-drop lookup include unlocked Plaguelands stages.
 - New: item-farming target finder, dedicated material-level Affix tab with owned-material
   filtering and DPS/EHP sorting, rune list fallback, and cleaner gear-slot labels.
@@ -114,11 +116,11 @@ the historical wiki mirror, but prints a notice that the mirror stops at
 
 ## Verification
 
-- `node engine/test.cjs` — 163 assertions, including version, item/gear counts,
+- `node engine/test.cjs` — 167 assertions, including version, item/gear counts,
   rune-tree connectivity, new-area rows, post-1.01 hero values, relic stat
   contribution, rolled gear inherents, applied affixes, material-level affix
-  candidates/ownership, per-stage StageClear counters, Plaguelands unlock/drop
-  rows and hidden stage boxes.
+  candidates/ownership, per-stage StageClear counters, Player.log clear-time
+  parsing, Plaguelands unlock/drop rows and hidden stage boxes.
 - `node engine/smoke.cjs` — dashboard script parse, tab wiring, i18n coverage
   and the cache-buster guard.
 

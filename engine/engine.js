@@ -1024,6 +1024,36 @@
  return { looseItems: count, sellGold, cubeExp };
  }
 
+ // The game's in-game "Records" tab is not persisted in the save.  The only
+ // exact source is the combat log written to Player.log:
+ //   [Combat] Cleared Stage 3-8. (191s)
+ // Map its act-stage label into the difficulty of the player's current stage.
+ function playerLogClearTimes(text, psd) {
+ const cur = DB.stages[String((psd.commonSaveData || {}).currentStageKey)] || {};
+ const diff = cur.diff || null;
+ if (!diff) return [];
+ const maps = {};
+ for (const [key, st] of Object.entries(DB.stages)) {
+ const d = st.diff; if (!maps[d]) maps[d] = {};
+ maps[d][String(st.label).toLowerCase()] = Number(key);
+ if (st.type === 'PLAGUE') {
+ maps[d]['plaguelands ' + st.no] = Number(key);
+ maps[d]['plague ' + st.no] = Number(key);
+ }
+ }
+ const out = [];
+ const re = /Cleared Stage\s+(.+?)\.\s*\((\d+(?:\.\d+)?)s\)/gi;
+ let m; while ((m = re.exec(String(text || ''))) !== null) {
+ let label = m[1].replace(/<[^>]+>/g, '').replace(/\u001b\[[0-9;]*m/g, '').trim();
+ let useDiff = diff;
+ const dm = label.match(/^(Normal|Nightmare|Hell|Torment)\s+/i);
+ if (dm) { useDiff = dm[1].toUpperCase(); label = label.slice(dm[0].length); }
+ label = label.replace(/\s*[·]\s*(Normal|Nightmare|Hell|Torment)\s*$/i, '').trim().toLowerCase();
+ const key = useDiff && maps[useDiff] ? maps[useDiff][label] : null;
+ if (key) out.push({ stageKey: key, sec: Number(m[2]), label: m[1].trim() });
+ }
+ return out;
+ }
  function gearProgression(psd, frontierLvl) {
  const ism = itemSaveMap(psd), hsm = heroSaveMap(psd), items = [];
  for (const hk of party(psd)) for (let slot = 0; slot < 10; slot++) {
@@ -1323,7 +1353,7 @@
  bestFarm, idleInfo, levelInfo, survival, stageDanger, partyComp, enchantAdvisor, affixAdvice, affixCandidates, ownedMaterialCounts, apAdvisor,
  xpForecast, petAdvisor, alchemyValue, gearProgression, runeROI, goldPlan, goalPlan, synthesisPlan, forecast,
  collect, aggregate, dps, ehp, power, mitigation,
- runeContrib, relicStatLines, gold, party, heroSaveMap, gearStatLines, expToNext, partyExp, totalClears, stageClearCount, unlockedPlagueKeys, plagueInfo, cumXP, ticksToUnix, stageUnlocked,
+ runeContrib, relicStatLines, gold, party, heroSaveMap, gearStatLines, expToNext, partyExp, totalClears, stageClearCount, playerLogClearTimes, unlockedPlagueKeys, plagueInfo, cumXP, ticksToUnix, stageUnlocked,
  bestParkStage, refStageLevel, refDamage, projectLevel, fitFactor,
  bandOfLevel, dropBands, dropStages, favFarm, chestInfo, chestPlan, inventory, storageGrid,
  OFFLINE_RUNES: { gold: OFFLINE_GOLD_RUNES, exp: OFFLINE_EXP_RUNES, unlock: OFFLINE_UNLOCK_RUNE } };

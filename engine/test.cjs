@@ -221,6 +221,13 @@ const pl = E.unlockedPlagueKeys(scPsd);
 ok(pl.has(201201) && pl.has(201205), 'cleared Plague intensity unlocks stages through that intensity');
 ok(!pl.has(201209), 'Plague unlock does not include unearned higher intensities');
 
+
+console.log('\n-- Player.log clear-time parser --');
+const logHits = E.playerLogClearTimes('[Combat] Cleared Stage 3-8. (191s)\n[Combat] Cleared Stage Torment 3-8. (189s)\nnoise', psd);
+eq(logHits.length, 2, 'parses both clear lines');
+eq(logHits[0].stageKey, 1308, 'maps 3-8 to the current-difficulty stage key (Normal 1308)');
+eq(logHits[0].sec, 191, 'captures 191 seconds from Player.log');
+eq(logHits[1].stageKey, 4308, 'honours an explicit difficulty prefix (Torment 3-8)');
 const plaguePsd = { ...psd, aggregateSaveDatas: [...(psd.aggregateSaveDatas || []), { Type: 13, SubKey: 201201, Value: 1 }] };
 const plagueRec = E.recommend(plaguePsd, { elapsedSec: 0 });
 ok((plagueRec.farm.all || []).some(x => x.type === 'PLAGUE' && Number(x.key) === 201201), 'unlocked Plaguelands stages appear in the farm pool');
