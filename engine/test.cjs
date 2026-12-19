@@ -127,7 +127,8 @@ ok(E.mitigation(st201.Armor, 50, 300) < E.mitigation(st201.Armor, 18, 0), 'armor
 
 console.log('\n-- economy + planners --');
 ok(r.alchemy && r.alchemy.sellGold > 0, `alchemy value of loose gear (got ${r.alchemy && r.alchemy.sellGold}g)`);
-ok(r.gearProgression && r.gearProgression.gap > 0 && r.gearProgression.advice === 'push_for_drops', 'gear is below frontier push for drops');
+ok(r.gearProgression && r.gearProgression.maxGearLevel === 20 && r.gearProgression.frontierLevel > 20, 'gear progression caps at the reachable drop band, not the stage level');
+ok(r.gearProgression.gap > 0 && r.gearProgression.advice === 'below_cap', 'slots below the drop cap are reported as below_cap');
 ok(r.pets && r.pets.unlocked.length > 0 && r.pets.bestGold, 'pet advisor finds unlocked pets + best for gold');
 ok(r.runeROI && r.runeROI.length > 0 && r.runeROI[0].perGold > 0, 'rune ROI ranking present');
 ok(r.goldPlan && Array.isArray(r.goldPlan.cart), 'gold-spend cart computed');
@@ -204,6 +205,12 @@ const advice = E.affixAdvice(psd, 23);
 eq(advice.totalOpen, r.enchant.totalOpen, 'affix plan agrees with the enchant-slot count');
 ok(advice.perHero.length > 0 && advice.perHero.every(h => h.openByType && h.items.length), 'affix plan reports open slot types per item');
 ok((advice.suggestions || []).some(h => Object.values(h.suggestions || {}).some(list => list.length && list[0].materials.length)), 'affix plan names material candidates');
+
+const afc = E.affixCandidates(psd, 401, 0, 23);
+ok(afc && afc.all.length > 0 && afc.all.some(c => c.owned > 0), 'affix candidates include owned and unowned materials');
+ok(afc.all.every(c => c.materialKey && c.stat && Number.isFinite(c.dDps) && Number.isFinite(c.dEhp)), 'affix candidates expose material, stat and DPS/EHP deltas');
+const ownedMap = E.ownedMaterialCounts({ itemSaveDatas: [{ ItemKey: 120001 }], aggregateSaveDatas: [{ Type: 0, SubKey: 120001, Value: 7 }] });
+eq(ownedMap['120001'], 7, 'material ownership merges direct Type-0 stack rows');
 approx(E.ehp({ MaxHp: 1000, DodgeChance: 70 }, 1, 0), 1000 / (1 - 0.07), 1, 'dodge is a per-mille stat (70 raw = 7%), not 70%');
 
 console.log('\n-- stage clear counters (save type 13 not playtime type 15) --');

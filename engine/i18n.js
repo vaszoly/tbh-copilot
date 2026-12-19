@@ -821,6 +821,34 @@ const UIX5 = {
  'ru-RU': { rune_tree_view: "дерево", rune_list_view: "список", rune_search: "поиск рун", rune_search_none: "Ни одна руна не подходит под фильтр." },
 };
 for (const l in UIX5) { UI[l] = Object.assign(UI[l] || {}, UIX5[l]); }
+const UIX6 = {
+ 'en-US': { prog_band: 'highest gear drop level', prog_below: '{0} equipped slot(s) below the level-{1} drop cap: {2}', prog_gearcap_ok: 'every equipped slot is at the level-{0} drop cap' },
+ 'pt-BR': { prog_band: 'maior nível de drop de gear', prog_below: '{0} slot(s) equipado(s) abaixo do teto de drop nível {1}: {2}', prog_gearcap_ok: 'todos os slots equipados estão no teto de drop nível {0}' },
+ 'es-ES': { prog_band: 'mayor nivel de drop de equipo', prog_below: '{0} hueco(s) equipado(s) por debajo del tope de drop nivel {1}: {2}', prog_gearcap_ok: 'todos los huecos equipados están en el tope de drop nivel {0}' },
+ 'fr-FR': { prog_band: "plus haut niveau de butin d'équipement", prog_below: "{0} emplacement(s) équipé(s) sous le plafond de butin niveau {1} : {2}", prog_gearcap_ok: "tous les emplacements équipés sont au plafond de butin niveau {0}" },
+ 'de-DE': { prog_band: 'höchste Ausrüstungs-Dropstufe', prog_below: '{0} ausgerüstete(r) Slot(s) unter der Drop-Grenze Level {1}: {2}', prog_gearcap_ok: 'alle ausgerüsteten Slots sind auf der Drop-Grenze Level {0}' },
+ 'ja-JP': { prog_band: '装備ドロップの最高レベル', prog_below: '装備スロット{0}個がドロップ上限レベル{1}未満です: {2}', prog_gearcap_ok: '装備している全スロットがドロップ上限レベル{0}です' },
+ 'ko-KR': { prog_band: '장비 드롭 최고 레벨', prog_below: '장착 슬롯 {0}개가 드롭 상한 레벨 {1} 미만입니다: {2}', prog_gearcap_ok: '장착한 모든 슬롯이 드롭 상한 레벨 {0}입니다' },
+ 'zh-Hans': { prog_band: '装备掉落最高等级', prog_below: '{0} 个已装备槽位低于等级 {1} 掉落上限：{2}', prog_gearcap_ok: '所有已装备槽位都达到等级 {0} 掉落上限' },
+ 'zh-Hant': { prog_band: '裝備掉落最高等級', prog_below: '{0} 個已裝備欄位低於等級 {1} 掉落上限：{2}', prog_gearcap_ok: '所有已裝備欄位都達到等級 {0} 掉落上限' },
+ 'ru-RU': { prog_band: 'максимальный уровень дропа снаряжения', prog_below: '{0} надетых слот(ов) ниже потолка дропа уровня {1}: {2}', prog_gearcap_ok: 'все надетые слоты на потолке дропа уровня {0}' },
+};
+for (const l in UIX6) { UI[l] = Object.assign(UI[l] || {}, UIX6[l]); }
+const UIX7 = {
+ 'en-US': { tab_affixes: "Affixes", affix_hint: "Pick a hero and equipment slot. Each open affix slot lists the materials that can fill it, with your inventory count. Sort by DPS or EHP; 'Best you own' uses only materials in your inventory.", af_ownedonly: "owned materials only", af_best_all: "Best overall", af_best_owned: "Best you own", af_notowned: "not owned", af_none_owned: "You don't own a material for this filter.", af_no_materials: "No material matches this filter." },
+ 'pt-BR': { tab_affixes: "Afixos", affix_hint: "Escolha um herói e um slot de equipamento. Cada slot de afixo aberto lista os materiais que podem preenchê-lo, com sua quantidade no inventário. Ordene por DPS ou EHP; 'Melhor que você tem' usa só materiais do inventário.", af_ownedonly: "só materiais possuídos", af_best_all: "Melhor geral", af_best_owned: "Melhor que você tem", af_notowned: "não possui", af_none_owned: "Você não possui um material para este filtro.", af_no_materials: "Nenhum material corresponde a este filtro." },
+ 'es-ES': { tab_affixes: "Afijos", affix_hint: "Elige un héroe y un hueco de equipo. Cada hueco de afijo abierto muestra los materiales que puedes ponerle y cuántos tienes. Ordena por DPS o EHP; 'Mejor que tienes' usa solo materiales de tu inventario.", af_ownedonly: "solo materiales poseídos", af_best_all: "Mejor general", af_best_owned: "Mejor que tienes", af_notowned: "no lo tienes", af_none_owned: "No tienes ningún material para este filtro.", af_no_materials: "Ningún material coincide con este filtro." },
+ 'fr-FR': { tab_affixes: "Affixes", affix_hint: "Choisis un héros et un emplacement d'équipement. Chaque emplacement d'affixe ouvert liste les matériaux possibles et ta quantité en inventaire. Trie par DPS ou EHP ; 'Meilleur que tu possèdes' n'utilise que ton inventaire.", af_ownedonly: "matériaux possédés uniquement", af_best_all: "Meilleur global", af_best_owned: "Meilleur que tu possèdes", af_notowned: "non possédé", af_none_owned: "Tu ne possèdes aucun matériau pour ce filtre.", af_no_materials: "Aucun matériau ne correspond à ce filtre." },
+ 'de-DE': { tab_affixes: "Affixe", affix_hint: "Wähle Held und Ausrüstungsslot. Jeder offene Affix-Slot listet passende Materialien und deinen Inventarbestand. Sortiere nach DPS oder EHP; 'Bestes aus deinem Inventar' nutzt nur Materialien, die du besitzt.", af_ownedonly: "nur Materialien im Besitz", af_best_all: "Bestes insgesamt", af_best_owned: "Bestes im Besitz", af_notowned: "nicht im Besitz", af_none_owned: "Du besitzt kein Material für diesen Filter.", af_no_materials: "Kein Material passt zu diesem Filter." },
+ 'ja-JP': { tab_affixes: "アフィックス", affix_hint: "ヒーローと装備スロットを選択してください。空きアフィックスロットごとに使用可能な素材と所持数を表示します。DPS か EHP で並べ替え、'所持素材の最良'はインベントリ内の素材だけを使います。", af_ownedonly: "所持素材のみ", af_best_all: "全体最良", af_best_owned: "所持素材の最良", af_notowned: "未所持", af_none_owned: "このフィルターで使える所持素材はありません。", af_no_materials: "このフィルターに合う素材はありません。" },
+ 'ko-KR': { tab_affixes: "어픽스", affix_hint: "영웅과 장비 슬롯을 선택하세요. 열린 어픽스 슬롯마다 넣을 수 있는 재료와 보유 수량을 표시합니다. DPS 또는 EHP로 정렬할 수 있고 '보유 재료 최고'는 인벤토리의 재료만 사용합니다.", af_ownedonly: "보유 재료만", af_best_all: "전체 최고", af_best_owned: "보유 재료 최고", af_notowned: "미보유", af_none_owned: "이 필터에 해당하는 보유 재료가 없습니다.", af_no_materials: "이 필터에 맞는 재료가 없습니다." },
+ 'zh-Hans': { tab_affixes: "词缀", affix_hint: "选择一个英雄和装备槽位。每个未填满的词缀槽位会列出可用的材料及你的库存数量。可按 DPS 或 EHP 排序；“你拥有的最佳”只使用背包里的材料。", af_ownedonly: "仅拥有的材料", af_best_all: "总体最佳", af_best_owned: "你拥有的最佳", af_notowned: "未拥有", af_none_owned: "此筛选条件下你没有可用的材料。", af_no_materials: "没有材料符合此筛选条件。" },
+ 'zh-Hant': { tab_affixes: "詞綴", affix_hint: "選擇一個英雄和裝備欄位。每個未填滿的詞綴欄位會列出可用材料及你的庫存數量。可按 DPS 或 EHP 排序；「你擁有的最佳」只使用背包裡的材料。", af_ownedonly: "僅擁有的材料", af_best_all: "總體最佳", af_best_owned: "你擁有的最佳", af_notowned: "未擁有", af_none_owned: "此篩選條件下你沒有可用的材料。", af_no_materials: "沒有材料符合此篩選條件。" },
+ 'ru-RU': { tab_affixes: "Аффиксы", affix_hint: "Выберите героя и слот экипировки. В каждом открытом слоте аффикса показаны подходящие материалы и их количество в инвентаре. Сортировка по DPS или EHP; «лучшее из вашего» использует только материалы в инвентаре.", af_ownedonly: "только имеющиеся материалы", af_best_all: "лучшее всего", af_best_owned: "лучшее из вашего", af_notowned: "нет в наличии", af_none_owned: "У вас нет материалов под этот фильтр.", af_no_materials: "Нет материалов под этот фильтр." },
+};
+for (const l in UIX7) { UI[l] = Object.assign(UI[l] || {}, UIX7[l]); }
+
+
 
 
 

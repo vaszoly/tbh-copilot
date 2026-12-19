@@ -834,6 +834,75 @@
  }
  return out;
  }
+ function ownedMaterialCounts(psd) {
+ const counts = {};
+ for (const it of psd.itemSaveDatas || []) {
+ const idb = DB.items[String(it.ItemKey)];
+ if (idb && idb.type === 'MATERIAL') counts[String(it.ItemKey)] = (counts[String(it.ItemKey)] || 0) + 1;
+ }
+ // Type 0 rows whose SubKey is itself an ItemKey are stack quantities (the
+ // material catalogue lives in 1xxxxx-6xxxxx).  Only merge direct item-key
+ // rows: the lower kill-count SubKeys must NOT be mapped into materials.
+ for (const a of psd.aggregateSaveDatas || []) {
+ const key = Number(a.SubKey);
+ if (Number(a.Type) !== 0 || key < 110001 || key > 639999) continue;
+ const idb = DB.items[String(key)]; if (!idb || idb.type !== 'MATERIAL') continue;
+ const have = Number(a.Value) || 0; if (have > (counts[String(key)] || 0)) counts[String(key)] = have;
+ }
+ return counts;
+ }
+ function parseAffixRange(value) {
+ const raw = String(value == null ? '' : value);
+ const nums = raw.match(/-?\d+(?:\.\d+)?/g);
+ if (!nums || !nums.length) return null;
+ const min = Number(nums[0]), max = Number(nums[nums.length - 1]), avg = (min + max) / 2;
+ if (!Number.isFinite(avg)) return null;
+ const pct = /%/.test(raw);
+ return { min, max, avg, pct, rawValue: pct ? avg * 10 : avg, raw };
+ }
+ function affixCandidates(psd, heroKey, slot, stageLevel) {
+ stageLevel = stageLevel || refStageLevel(psd);
+ const hsm = heroSaveMap(psd), ism = itemSaveMap(psd);
+ const hs = hsm[heroKey]; if (!hs) return null;
+ const uid = (hs.equippedItemIds || [])[slot]; const it = uid ? ism[uid] : null;
+ const idb = it && DB.items[it.ItemKey]; if (!idb || !idb.gt) return null;
+ const fx = materialFxList(); const byKey = {}; for (const m of fx) byKey[String(m.key)] = m;
+ const slots = itemAffixSlots(it, idb, byKey);
+ const owned = ownedMaterialCounts(psd);
+ const base = heroStats(hs, psd, runeContrib(psd), stageLevel);
+ const byType = { Decoration: [], Engraving: [], Inscription: [] };
+ const all = [];
+ for (const t of AFFIX_TYPES) {
+ if (!slots.open[t]) continue;
+ for (const m of fx) {
+ if (m.type !== t) continue;
+ for (const gr of m.grants || []) {
+ if (gr.slot !== 'All slots' && gr.slot !== slots.category) continue;
+ const stat = affixStatKey(gr.stat);
+ const parsed = parseAffixRange(gr.value); if (!stat || !parsed) continue;
+ const mod = parsed.pct ? 'ADDITIVE' : 'FLAT';
+ const c = {}; for (const [st, mods] of Object.entries(base.contrib)) { c[st] = {}; for (const [mt, arr] of Object.entries(mods)) c[st][mt] = arr.slice(); }
+ (c[stat] = c[stat] || {})[mod] = (c[stat][mod] || []); c[stat][mod].push(parsed.rawValue);
+ const s2 = aggregate(c);
+ const dps = effDpsOf(hs, psd, s2), ehpv = ehp(s2, stageLevel, refDamage(psd));
+ const power = Math.sqrt(Math.max(0, dps) * Math.max(0, ehpv));
+ const row = {
+ materialKey: String(m.key), materialName: m.name, materialNames: m.names || null,
+ materialGrade: m.grade, materialTier: gr.tier || null, type: t,
+ stat, mod, range: gr.value, min: parsed.min, max: parsed.max, avg: parsed.avg, value: parsed.rawValue,
+ owned: owned[String(m.key)] || 0,
+ dDps: dps - base.dps, dDpsPct: base.dps ? (dps - base.dps) / base.dps * 100 : 0,
+ dEhp: ehpv - base.ehp, dEhpPct: base.ehp ? (ehpv - base.ehp) / base.ehp * 100 : 0,
+ dPower: power - base.power, dPowerPct: base.power ? (power - base.power) / base.power * 100 : 0,
+ };
+ byType[t].push(row); all.push(row);
+ }
+ }
+ }
+ return { heroKey, slot, itemKey: it.ItemKey, grade: idb.grade, level: idb.lvl, category: slots.category,
+ budget: slots.budget, used: slots.used, open: slots.open, total: slots.total, byType, all,
+ base: { dps: base.dps, ehp: base.ehp, power: base.power } };
+ }
  function affixAdvice(psd, stageLevel) {
  stageLevel = stageLevel || refStageLevel(psd);
  const fx = materialFxList(); const byKey = {}; for (const m of fx) byKey[String(m.key)] = m;
@@ -956,10 +1025,21 @@
  }
 
  function gearProgression(psd, frontierLvl) {
- const ism = itemSaveMap(psd), hsm = heroSaveMap(psd), levels = [];
- for (const hk of party(psd)) for (const u of (hsm[hk] && hsm[hk].equippedItemIds) || []) { if (!u) continue; const it = ism[u]; const idb = it && DB.items[it.ItemKey]; if (idb && idb.lvl != null) levels.push(idb.lvl); }
- const avg = levels.length ? levels.reduce((a, b) => a + b, 0) / levels.length : 0;
- return { avgItemLevel: Math.round(avg), frontierLevel: frontierLvl || 0, gap: Math.max(0, (frontierLvl || 0) - Math.round(avg)), advice: (frontierLvl > avg + 3) ? 'push_for_drops' : 'on_par' };
+ const ism = itemSaveMap(psd), hsm = heroSaveMap(psd), items = [];
+ for (const hk of party(psd)) for (let slot = 0; slot < 10; slot++) {
+ const u = (hsm[hk] && hsm[hk].equippedItemIds || [])[slot]; if (!u) continue;
+ const it = ism[u], idb = it && DB.items[it.ItemKey];
+ if (idb && idb.lvl != null) items.push({ heroKey: hk, slot, level: idb.lvl });
+ }
+ const avg = items.length ? items.reduce((a, x) => a + x.level, 0) / items.length : 0;
+ // Compare against the highest gear drop band reachable at the frontier, NOT
+ // the stage level.  A stage level of 95/100 cannot drop level-100 gear; the
+ // current tables top out at band 90.
+ const band = frontierLvl ? bandOfLevel(frontierLvl) : null;
+ const cap = band != null ? band : Math.max(0, ...Object.keys(DB.boxDrops || {}).map(Number));
+ const below = items.filter(x => x.level < cap).sort((a, b) => a.level - b.level || a.heroKey - b.heroKey || a.slot - b.slot);
+ return { avgItemLevel: Math.round(avg), maxGearLevel: cap, frontierLevel: frontierLvl || 0, gap: Math.max(0, cap - Math.round(avg)), cap, below,
+ advice: below.length ? 'below_cap' : 'at_cap' };
  }
 
  // ── drop finder ────────────────────────────────────────────────────────────
@@ -1240,7 +1320,7 @@
  function ticksToUnix(ticks) { return Number(ticks) / 1e7 - 62135596800; }
 
  const API = { DB, PARAMS, parseSave, recommend, heroStats, powerDelta, runePlan, runeTreeStatus, gearAdvisor,
- bestFarm, idleInfo, levelInfo, survival, stageDanger, partyComp, enchantAdvisor, affixAdvice, apAdvisor,
+ bestFarm, idleInfo, levelInfo, survival, stageDanger, partyComp, enchantAdvisor, affixAdvice, affixCandidates, ownedMaterialCounts, apAdvisor,
  xpForecast, petAdvisor, alchemyValue, gearProgression, runeROI, goldPlan, goalPlan, synthesisPlan, forecast,
  collect, aggregate, dps, ehp, power, mitigation,
  runeContrib, relicStatLines, gold, party, heroSaveMap, gearStatLines, expToNext, partyExp, totalClears, stageClearCount, unlockedPlagueKeys, plagueInfo, cumXP, ticksToUnix, stageUnlocked,

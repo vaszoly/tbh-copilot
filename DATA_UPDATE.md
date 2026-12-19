@@ -106,15 +106,19 @@ the historical wiki mirror, but prints a notice that the mirror stops at
   not Type 15 `PlayTime`. Old Type-15-derived samples are invalidated on first
   load; true manual records are kept.
 - The farm table and item-drop lookup include unlocked Plaguelands stages.
-- New: item-farming target finder, affix advisor, rune list fallback, and cleaner
-  gear-slot labels.
+- New: item-farming target finder, dedicated material-level Affix tab with owned-material
+  filtering and DPS/EHP sorting, rune list fallback, and cleaner gear-slot labels.
+- Gear progression compares against the highest gear drop band reachable at the
+  frontier (currently 90), not the stage level; the level-90 gear cap is shown
+  instead of a misleading trailing frontier gap.
 
 ## Verification
 
-- `node engine/test.cjs` — 159 assertions, including version, item/gear counts,
+- `node engine/test.cjs` — 163 assertions, including version, item/gear counts,
   rune-tree connectivity, new-area rows, post-1.01 hero values, relic stat
-  contribution, rolled gear inherents, applied affixes, per-stage StageClear
-  counters, Plaguelands unlock/drop rows and hidden stage boxes.
+  contribution, rolled gear inherents, applied affixes, material-level affix
+  candidates/ownership, per-stage StageClear counters, Plaguelands unlock/drop
+  rows and hidden stage boxes.
 - `node engine/smoke.cjs` — dashboard script parse, tab wiring, i18n coverage
   and the cache-buster guard.
 
