@@ -36,19 +36,20 @@ nothing ever leaves your machine.
 | Area | What it does |
 |---|---|
 | **Coach & timeline** | A single "do this now" card distilling the best next action, plus a timeline of what lands when: each hero's next level, the offline-reward cap, the gold target for your next planned purchase. |
-| **Party roster** | Game sprites, DPS share, EHP, level and XP/ETA, unspent ability points, equipped gear. Click a hero for a full stat sheet that breaks every stat down by source, including rolled gear inherents and equipped relic/reliquary bonuses. |
-| **Farm optimizer** | The wiki Farming Optimizer idea, automated. It calibrates your real clear rate from your measured gold/sec and ranks every cleared stage by gold/hour and exp/hour, with a sortable table (clear time, EXP/HP and Gold/HP density) and level/gold projections at 1/3/5/8 h. It sends you to the dense, fast stage instead of an unclearable floor. |
-| **Records** | Your fastest clear time per stage — auto-captured as you play and editable by hand — shown next to the meta benchmark from the build videos, so you can see how your runs stack up. |
+| **Party roster** | Game sprites, DPS share, EHP, level and XP/ETA, unspent ability points, equipped gear. Click a hero for a full stat sheet that breaks every stat down by source, including rolled gear inherents, applied decoration/engraving/inscription rolls and equipped relic/reliquary bonuses. The DPS card can show exactly which attack damage, attack speed, crit and damage multipliers produced the number. |
+| **Farm optimizer** | The wiki Farming Optimizer idea, automated. It calibrates your real clear rate from your measured gold/sec and ranks every cleared stage by gold/hour and exp/hour, including unlocked Plaguelands. It has a sortable table (clear time, EXP/HP and Gold/HP density), level/gold projections at 1/3/5/8 h, and an **item farming** target selector for gear drops. It sends you to the dense, fast stage instead of an unclearable floor. |
+| **Records** | Your best observed clear time per stage — estimated from the save's per-stage StageClear counters or added by hand — shown next to the meta benchmark from the build videos. The game does not write its Records tab to the save, so manual times are the exact option. |
 | **Idle / return timer** | Offline reward curve, the optimal time to come back (the 8 h cap), and what to park on first. |
-| **Interactive rune tree** | All 262 nodes laid out and colored by category. Pick a category (EXP, Combat, Gold, Items, Chest, Inventory, Offline, Utility) and the tree highlights that branch and lists the three cheapest buyable nodes. Almost-free runes are called out. |
-| **Gear comparator** | For any slot, the DPS / EHP delta of every item: the ones in your bag and the ones you don't have yet (capped to gear you can realistically farm), with live Steam Market prices, listing links, and **where each item drops**. An **owned only** filter cuts the list to what you actually have. ★ an item and the Farm tab gains a wishlist view that ranks stages by where your favorites actually drop. |
+| **Interactive rune tree** | All 262 nodes laid out and colored by category. Pick a category (EXP, Combat, Gold, Items, Chest, Inventory, Offline, Utility) and the tree highlights that branch and lists the three cheapest buyable nodes. Almost-free runes are called out. A searchable **list view** shows every rune with level, next effect and cost as a fallback. |
+| **Gear comparator** | For any slot, the DPS / EHP delta of every item: the ones in your bag and the ones you don't have yet (capped to gear you can realistically farm), with live Steam Market prices, listing links, and **where each item drops**. Slot icons now carry their slot names. An **owned only** filter cuts the list to what you actually have. ★ an item and the Farm tab gains a wishlist view that ranks stages by where your favorites actually drop. |
+| **Affix advisor** | For each hero, shows open Decoration / Engraving / Inscription slots by item and ranks the best stats for those slots using the same DPS/EHP model as the gear comparator, with the material candidates and their real roll ranges. |
 | **Stash & items** | Search and filter every owned instance by type/location/grade. Relics and Reliquaries resolve with their real names and art; opened stage boxes are not presented as inventory. |
 | **Shop / build planner** | Pick the effects you want (Decorations, Engravings, Inscriptions), see which materials grant them, and build a cart with live Steam Market prices — then open every listing with one click. |
 | **Sell advisor** | With the market limited to 4 listing slots on an 8 h relist interval, it ranks your tradeable gear and materials by estimated value *per slot* (Steam price × how fast that grade tends to sell), compares each against its NPC gold value, and tracks the four slots with an 8 h countdown and a background "slot free" notification. Liquidity is a labeled estimate by grade, not live Steam volume. |
 | **Chest timers** | Auto-open countdowns for normal / stage-boss / act-boss chests, pre-filled with *your* real cooldowns (base minus your reduction runes) and capacity, read straight from the save. Repeating timer with a synthesized audio alert and a background notification each cycle. |
 | **Notifications** | Opt-in browser notifications while the tab sits in the background: a hero levels up, a planned purchase becomes affordable, a market listing slot frees up, or your offline rewards hit the 8 h cap. |
 | **Install & themes** | Installable as an app (PWA) with offline-cached sprites; dark and light themes. |
-| **16 languages** | UI and game content localized; the stat model is calibrated against the in-game Status panel. |
+| **16 languages** | UI, material/relic names and game content localized; the stat buckets follow the game's datamined values. |
 
 <div align="center">
 <img src="screenshots/runes.png" width="49%" alt="Interactive rune tree colored by category, with the cheapest buyable nodes recommended">
@@ -91,9 +92,8 @@ see [DATA_UPDATE.md](DATA_UPDATE.md).
 
 One engine drives both surfaces: `engine/engine.js` (UMD, runs in the browser and in Node) computes
 effective DPS/EHP, leveling, the calibrated farm optimizer, idle, the rune tree and planners, and the
-gear and enchant deltas. Every tab calls the same `recommend()`. The stat model uses the exact formulas
-recovered from the game binary (via the community wiki) and was checked against the in-game Status panel,
-and a 142-assertion test suite validates it against a real save on every push.
+gear and enchant deltas. Every tab calls the same `recommend()`. The stat model follows the game's stat buckets and base-DPS formula from TBH Index's datamined calculator (including required per-mille scaling), and is checked against a real save,
+and a 159-assertion test suite validates it against a real save on every push.
 
 ```
 index.html            landing page
@@ -108,7 +108,7 @@ data/                 legacy wiki-build inputs (the app reads engine/gamedata.js
 There is deliberately no toolchain: edit a file, refresh the browser.
 
 ```bash
-node engine/test.cjs    # run the engine test suite (142 assertions vs a real save)
+node engine/test.cjs    # run the engine test suite (159 assertions vs a real save)
 node engine/update_from_tbhindex.cjs  # refresh the bundled game tables from tbhindex
 ```
 

@@ -90,11 +90,31 @@ notes above. The old `engine/update_data.sh`/`build_bundle.py` path remains for
 the historical wiki mirror, but prints a notice that the mirror stops at
 1.00.17; use `node engine/update_from_tbhindex.cjs` for current data.
 
+## Post-1.04 playtest corrections
+
+- The DPS model now follows TBH Index's datamined base-attack formula:
+  `AD × attacks/sec × (1 + critChance × (critDamage − 1)) × (1 + element%) × (1 + delivery%)`.
+  The old model used per-cent instead of per-mille multiplicative buckets, added a
+  separate 1.9× basic-hit multiplier, dropped additive damage-percent rolls, and
+  treated additive crit/damage rolls as a percentage of the base. Those errors
+  compounded to an order-of-magnitude DPS overestimate on high-level 1.04 gear.
+- Rolled decoration/engraving/inscription entries are read from the save's
+  `StatType`/`ModType`/`Value`, and defense buckets use the same per-mille rules.
+- The hero sheet exposes the factor-by-factor auto DPS calculation and shows the
+  estimated active-skill part separately.
+- Records now use aggregate Type 13 `StageClear` (filtered to total-content rows),
+  not Type 15 `PlayTime`. Old Type-15-derived samples are invalidated on first
+  load; true manual records are kept.
+- The farm table and item-drop lookup include unlocked Plaguelands stages.
+- New: item-farming target finder, affix advisor, rune list fallback, and cleaner
+  gear-slot labels.
+
 ## Verification
 
-- `node engine/test.cjs` — 142 assertions, including version, item/gear counts,
+- `node engine/test.cjs` — 159 assertions, including version, item/gear counts,
   rune-tree connectivity, new-area rows, post-1.01 hero values, relic stat
-  contribution, rolled gear inherents and hidden stage boxes.
+  contribution, rolled gear inherents, applied affixes, per-stage StageClear
+  counters, Plaguelands unlock/drop rows and hidden stage boxes.
 - `node engine/smoke.cjs` — dashboard script parse, tab wiring, i18n coverage
   and the cache-buster guard.
 

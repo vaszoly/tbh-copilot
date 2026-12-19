@@ -11,7 +11,9 @@
  MITIG_CAP: 0.75, ARMOR_PIERCE: 0.4,
  CRITDMG_DIVISOR: 1000,
  PERCENT_DIVISOR: 1000,
- BASIC_ATTACK_MULT: 1.9,
+ // The game's in-game DPS is AD * attacks/sec * crit factor * element * delivery.
+ // tbhindex's dpsFrom() (the datamined calculator) has no separate 1.9 multiplier.
+ BASIC_ATTACK_MULT: 1,
  OFFLINE_CAP_SECONDS: 28800,
  // Clear-time priors, empirically tuned against measured stage clears (2026-06; the
  // docs' first estimate was 1.2/2.0). Only the *ranking* depends weakly on them — live
@@ -145,7 +147,17 @@
  for (const [st, mt, v] of gearStatLines(si.ItemKey, si)) add(st, mt, v);
 
  for (const e of si.EnchantData || []) {
- if (e && e.StatModKey) { const sm = DB.statMods[`${e.StatModKey}:${e.Tier}`]; if (sm) add(sm.st, sm.mt, e.Value || 0); }
+ if (!e) continue;
+ // 1.03+ decorations/engravings/inscriptions are stored as raw stat rolls:
+ //   { MaterialKey, StatType, ModType, Value, ... }.
+ // The old StatModKey lookup only applies to legacy enchant entries.
+ const stNum = Number(e.StatType), val = Number(e.Value);
+ if (stNum > 0 && Number.isFinite(val)) {
+ const st = DB.statTypes && DB.statTypes[String(stNum)];
+ if (st) add(st, ['FLAT', 'ADDITIVE', 'MULTIPLICATIVE'][Number(e.ModType) || 0] || 'FLAT', val);
+ } else if (e.StatModKey) {
+ const sm = DB.statMods[`${e.StatModKey}:${e.Tier}`]; if (sm) add(sm.st, sm.mt, e.Value || 0);
+ }
  }
  }
  for (const a of psd.attributeSaveDatas || []) {
@@ -161,13 +173,35 @@
  return c;
  }
 
+ // tbhindex's stat value formula (heroStatCalc) treats these stats as sums of
+ // their flat + additive rolls, not as a percentage of the flat base.  For
+ // example, +200 CriticalChance is 20 percentage points on top of the hero's
+ // base chance, not 20% of it.  The consumers below already divide by 1000
+ // (crit/crit-damage) or 1000 (percentage-point damage buckets), so keeping the
+ // raw sum here matches the game's Status panel and build calculator.
+ const ADDITIVE_POINT_STATS = new Set([
+ 'CriticalChance', 'CriticalDamage', 'CooldownReduction',
+ 'BlockChance', 'DodgeChance', 'MaxDodgeChance', 'MaxBlockChance',
+ 'ElementalDodgeChance', 'ElementalBlockChance', 'MaxElementalDodgeChance', 'MaxElementalBlockChance',
+ 'DamageReduction', 'DamageAbsorption', 'HpLeech', 'HpRegenPerSec',
+ 'FireResistance', 'ColdResistance', 'LightningResistance', 'ChaosResistance', 'AllElementalResistance',
+ 'MaxFireResistance', 'MaxColdResistance', 'MaxLightningResistance', 'MaxChaosResistance',
+ 'PhysicalDamagePercent', 'FireDamagePercent', 'ColdDamagePercent',
+ 'LightningDamagePercent', 'ChaosDamagePercent',
+ 'IncreaseMeleeDamage', 'IncreaseProjectileDamage', 'IncreaseAreaOfEffectDamage',
+ 'IncreaseSummonDamage', 'IncreaseProjectileSpeed', 'AreaOfEffect',
+ 'IncreaseExpAmount', 'SkillHealIncrease', 'SkillDurationIncrease', 'SkillRangeExpansion',
+ 'Multistrike', 'ProjectileCount',
+ ]);
  function aggregate(c) {
  const out = {};
  for (const [st, mods] of Object.entries(c)) {
  const flat = (mods.FLAT || []).reduce((a, b) => a + b, 0);
  const add = (mods.ADDITIVE || []).reduce((a, b) => a + b, 0);
- let mult = 1; for (const v of mods.MULTIPLICATIVE || []) mult *= (1 + v / 100);
- out[st] = flat * (1 + add / PARAMS.PERCENT_DIVISOR) * mult;
+ let mult = 1; for (const v of mods.MULTIPLICATIVE || []) mult *= (1 + v / PARAMS.PERCENT_DIVISOR);
+ out[st] = ADDITIVE_POINT_STATS.has(st)
+ ? (flat + add) * mult
+ : flat * (1 + add / PARAMS.PERCENT_DIVISOR) * mult;
  }
  return out;
  }
@@ -182,11 +216,32 @@
  const ELEM_KEY = { Physical: 'PhysicalDamagePercent', Fire: 'FireDamagePercent', Cold: 'ColdDamagePercent', Lightning: 'LightningDamagePercent', Chaos: 'ChaosDamagePercent' };
  const deliveryOf = heroKey => DELIVERY[(DB.heroes[String(heroKey)] || {}).cls] || 'Melee';
 
- const autoElementOf = heroKey => { const bk = (DB.heroes[String(heroKey)] || {}).skillKey; const bs = bk && DB.skills[String(bk)]; return (bs && (bs.dmgType || bs.DamageType)) || 'Physical'; };
+ // tbhindex BASIC_ATTACK table: basic attacks do not necessarily use the same
+ // element/delivery as the hero's active skill.  Ranger/Hunter basic attacks are
+ // physical projectiles, Sorcerer's are fire projectiles, etc.
+ const BASIC_ATTACK = {
+ 101: { delivery: 'Melee', element: 'Physical' },
+ 201: { delivery: 'Projectile', element: 'Physical' },
+ 301: { delivery: 'Projectile', element: 'Fire' },
+ 401: { delivery: 'Melee', element: 'Physical' },
+ 501: { delivery: 'Projectile', element: 'Physical' },
+ 601: { delivery: 'Melee', element: 'Physical' },
+ };
+ const basicAttackOf = heroKey => {
+ const b = BASIC_ATTACK[Number(heroKey)];
+ if (b) return b;
+ const bk = (DB.heroes[String(heroKey)] || {}).skillKey;
+ const bs = bk && DB.skills[String(bk)];
+ return { delivery: deliveryOf(heroKey), element: (bs && (bs.dmgType || bs.DamageType)) || 'Physical' };
+ };
+ const autoElementOf = heroKey => basicAttackOf(heroKey).element;
 
+ // Matches tbhindex's basic-attack DPS:
+ //   AD * attacks/sec * (1 + cc*(critMult-1)) * (1 + elementPct) * (1 + deliveryPct)
+ // Multistrike applies extra skill casts; it is not a basic-attack damage multiplier.
  function dmgMult(s, delivery, element) {
  const elemPct = s[ELEM_KEY[element] || 'PhysicalDamagePercent'] || 0;
- return (1 + (s.Multistrike || 0) / 100) * (1 + (s[INC_KEY[delivery]] || 0) / 100) * (1 + elemPct / 100);
+ return (1 + elemPct / PARAMS.PERCENT_DIVISOR) * (1 + (s[INC_KEY[delivery]] || 0) / PARAMS.PERCENT_DIVISOR);
  }
  const dps = s => avgHit(s) * atkPerSec(s) * PARAMS.BASIC_ATTACK_MULT;
  const dpsOf = (s, delivery, element) => dps(s) * dmgMult(s, delivery, element);
@@ -200,10 +255,13 @@
  return Math.min(red, PARAMS.MITIG_CAP);
  }
  function mitigMult(s, sl, dmg) {
- const dodge = Math.min(s.DodgeChance || 0, s.MaxDodgeChance || 75) / 100;
- const block = Math.min(s.BlockChance || 0, s.MaxBlockChance || 75) / 100;
+ // Dodge/Block/DamageReduction are percentage-point stats stored at 10x
+ // (tbhindex's p() shows raw/10).  The old /100 made 70 raw into 70%
+ // instead of the game's 7%; caps are 75% / 90%.
+ const dodge = Math.min(s.DodgeChance || 0, 750) / 1000;
+ const block = Math.min(s.BlockChance || 0, 750) / 1000;
  const armorRed = mitigation(s.Armor || 0, sl, dmg);
- const dr = Math.min(s.DamageReduction || 0, 90) / 100;
+ const dr = Math.min(s.DamageReduction || 0, 900) / 1000;
  return Math.max(0.01, (1 - dodge) * (1 - block * 0.5) * (1 - armorRed) * (1 - dr));
  }
  const ehp = (s, sl, dmg) => (s.MaxHp || 0) / mitigMult(s, sl, dmg);
@@ -231,28 +289,41 @@
  return total;
  }
 
- function effDpsOf(heroSave, psd, s, delivery) { return dpsOf(s, delivery, autoElementOf(heroSave.heroKey)) + skillDpsEst(heroSave, psd, s) * (PARAMS.SKILL_SCALE || 1); }
- function effPower(heroSave, psd, s, sl, dmg, delivery) { return Math.sqrt(Math.max(0, effDpsOf(heroSave, psd, s, delivery)) * Math.max(0, ehp(s, sl, dmg))); }
+ function autoBreakdown(s, b) {
+ const cc = critChance(s), cm = critMult(s), critF = 1 - cc + cc * cm;
+ const elemKey = ELEM_KEY[b.element] || 'PhysicalDamagePercent';
+ const delKey = INC_KEY[b.delivery] || 'IncreaseMeleeDamage';
+ return {
+ attackDamage: s.AttackDamage || 0, attacksPerSecond: atkPerSec(s),
+ critChance: cc, critDamage: cm, critFactor: critF,
+ element: b.element, elementStat: elemKey, elementPercent: s[elemKey] || 0,
+ delivery: b.delivery, deliveryStat: delKey, deliveryPercent: s[delKey] || 0,
+ multiplier: dmgMult(s, b.delivery, b.element), total: dpsOf(s, b.delivery, b.element),
+ };
+ }
+ function effDpsOf(heroSave, psd, s) { const b = basicAttackOf(heroSave.heroKey); return dpsOf(s, b.delivery, b.element) + skillDpsEst(heroSave, psd, s) * (PARAMS.SKILL_SCALE || 1); }
+ function effPower(heroSave, psd, s, sl, dmg) { return Math.sqrt(Math.max(0, effDpsOf(heroSave, psd, s)) * Math.max(0, ehp(s, sl, dmg))); }
 
  function heroStats(heroSave, psd, runeStats, stageLevel) {
  stageLevel = stageLevel || refStageLevel(psd);
- const dmg = refDamage(psd), delivery = deliveryOf(heroSave.heroKey);
+ const dmg = refDamage(psd), b = basicAttackOf(heroSave.heroKey);
  const c = collect(heroSave, psd, runeStats || runeContrib(psd));
  const s = aggregate(c);
+ const delivered = deliveryOf(heroSave.heroKey);
 
- const autoDps = dpsOf(s, delivery, autoElementOf(heroSave.heroKey));
+ const autoDps = dpsOf(s, b.delivery, b.element);
  const skillDps = skillDpsEst(heroSave, psd, s) * (PARAMS.SKILL_SCALE || 1);
  const effDps = autoDps + skillDps;
  const eHp = ehp(s, stageLevel, dmg);
  return { heroKey: heroSave.heroKey, cls: (DB.heroes[heroSave.heroKey]||{}).cls, level: heroSave.HeroLevel,
  stats: s, dps: effDps, autoDps, skillDpsEst: skillDps,
  ehp: eHp, power: Math.sqrt(Math.max(0, effDps) * Math.max(0, eHp)),
- delivery, contrib: c, stageLevel };
+ delivery: b.delivery, skillDelivery: delivered, auto: autoBreakdown(s, b), contrib: c, stageLevel };
  }
 
  function powerDelta(heroSave, psd, slot, newGearKey, runeStats, stageLevel, newItem) {
  stageLevel = stageLevel || refStageLevel(psd);
- const dmg = refDamage(psd), delivery = deliveryOf(heroSave.heroKey);
+ const dmg = refDamage(psd);
  runeStats = runeStats || runeContrib(psd);
  const base = heroStats(heroSave, psd, runeStats, stageLevel);
  const ism = itemSaveMap(psd);
@@ -265,7 +336,7 @@
  if (oldKey) for (const [st, mt, v] of gearStatLines(oldKey, oldItem)) rm(st, mt, v);
  if (newGearKey) for (const [st, mt, v] of gearStatLines(newGearKey, newItem)) { (c[st] = c[st]||{})[mt] = (c[st][mt]||[]); c[st][mt].push(v); }
  const s2 = aggregate(c);
- const next = { dps: effDpsOf(heroSave, psd, s2, delivery), ehp: ehp(s2, stageLevel, dmg), power: effPower(heroSave, psd, s2, stageLevel, dmg, delivery) };
+ const next = { dps: effDpsOf(heroSave, psd, s2), ehp: ehp(s2, stageLevel, dmg), power: effPower(heroSave, psd, s2, stageLevel, dmg) };
  return { base: { dps: base.dps, ehp: base.ehp, power: base.power },
  next, dPower: next.power - base.power, dDps: next.dps - base.dps, dEhp: next.ehp - base.ehp };
  }
@@ -274,7 +345,46 @@
  function expToNext(level, heroExp) { const inc = DB.levels[level-1] || 0; return Math.max(0, inc - (heroExp||0)); }
  function partyExp(psd) { const hsm = heroSaveMap(psd); let t = 0; for (const k of party(psd)) { const h = hsm[k]; if (h) t += (cumXP[(h.HeroLevel||1)-1]||0) + (h.HeroExp||0); } return t; }
  function aggVal(psd, type, sub) { const a = (psd.aggregateSaveDatas||[]).find(x => x.Type === type && x.SubKey === sub); return a ? a.Value : null; }
- function totalClears(psd) { return aggVal(psd, 15, 0); }
+ // aggregateSaveDatas Type 13 is StageClear (per-stage SubKey) and Type 14 is
+ // StageFail.  Type 15 is PlayTime (minutes) — using it as a clear counter was
+ // the bug that produced impossible PB estimates.  Type 13 is the durable
+ // per-stage clear counter.
+ function stageClearCount(psd, key) {
+ const a = (psd.aggregateSaveDatas || []).find(x => Number(x.Type) === 13 && (x.Content == null || Number(x.Content) === 0) && String(x.SubKey) === String(key));
+ return a ? Number(a.Value) || 0 : 0;
+ }
+ function totalClears(psd) {
+ let t = 0; for (const x of psd.aggregateSaveDatas || []) if (Number(x.Type) === 13 && (x.Content == null || Number(x.Content) === 0)) t += Number(x.Value) || 0;
+ return t;
+ }
+ function plagueInfo(key) {
+ const s = DB.stages[String(key)]; if (!s || s.type !== 'PLAGUE') return null;
+ const intensity = Number(s.no); const diff = s.diff;
+ if (!diff || !(intensity >= 1 && intensity <= 20)) return null;
+ return { intensity, diff };
+ }
+ // The game unlocks Plague intensities from StageClear / StageFail counters and
+ // the current stage (same rule as tbhindex's stage-map code).  Normal stages
+ // are still driven by maxCompletedStage.
+ function unlockedPlagueKeys(psd) {
+ const max = { NIGHTMARE: 0, HELL: 0, TORMENT: 0 };
+ for (const a of psd.aggregateSaveDatas || []) {
+ if (a.Content != null && Number(a.Content) !== 0) continue;
+ const p = plagueInfo(a.SubKey); if (!p) continue;
+ if (Number(a.Type) === 13 && Number(a.Value) > 0) max[p.diff] = Math.max(max[p.diff], p.intensity);
+ else if (Number(a.Type) === 14) max[p.diff] = Math.max(max[p.diff], p.intensity - 1);
+ }
+ const cur = plagueInfo((psd.commonSaveData || {}).currentStageKey); if (cur) max[cur.diff] = Math.max(max[cur.diff], cur.intensity - 1);
+ const set = new Set();
+ for (const [key, st] of Object.entries(DB.stages)) if (st.type === 'PLAGUE' && st.no <= max[st.diff]) set.add(Number(key));
+ return set;
+ }
+ function stageUnlockedAny(psd, key) {
+ const s = DB.stages[String(key)]; if (!s) return false;
+ if (s.type === 'PLAGUE') return unlockedPlagueKeys(psd).has(Number(key));
+ if (s.type === 'NORMAL') return stageUnlocked(key, psd.commonSaveData.maxCompletedStage);
+ return false;
+ }
  function levelInfo(heroSave, eps) {
  const L = heroSave.HeroLevel || 1, cap = 100, maxed = L >= cap;
  const need = maxed ? 0 : expToNext(L, heroSave.HeroExp || 0);
@@ -368,26 +478,39 @@
  if (meps > 0 && curStage.exp > 0) { const cf = Math.max(0.01, fitFactor(partyLevel, curStage.lvl)); expMult = (meps / partySize * cc) / (curStage.exp * cf); }
  }
  const rows = [];
+ const plagueSet = unlockedPlagueKeys(psd);
+ const DIFF_ORDER = { NORMAL: 0, NIGHTMARE: 1, HELL: 2, TORMENT: 3 };
  for (const [key, s] of Object.entries(DB.stages)) {
- // Act-boss gates and the new 1.2/1.4 area types are not repeatable farm
- // targets; keep them in the data set for lookup/records but out of the
- // per-clear gold/EXP ranking.
- if (s.type && s.type !== 'NORMAL') continue;
- const iS = idxOf(key);
- const unlocked = iS >= 0 && (idxMax < 0 || iS <= idxMax + 1);
- if (!unlocked) continue;
+ // Act-boss gates, events, dungeons and guild bosses are not repeatable
+ // farm targets.  Unlocked Plaguelands stages are now first-class farm rows.
+ if (s.type !== 'NORMAL' && s.type !== 'PLAGUE') continue;
+ const isPlague = s.type === 'PLAGUE';
+ let iS, unlocked, cleared;
+ if (isPlague) {
+ unlocked = plagueSet.has(Number(key)); if (!unlocked) continue;
+ iS = 10000 + (DIFF_ORDER[s.diff] || 0) * 100 + Number(s.no || 0);
+ cleared = true;
+ } else {
+ const i0 = idxOf(key);
+ unlocked = i0 >= 0 && (idxMax < 0 || i0 <= idxMax + 1); if (!unlocked) continue;
+ iS = i0;
+ cleared = idxMax < 0 || i0 <= idxMax;
+ }
  const fit = fitFactor(partyLevel, s.lvl);
  const r = stageRates(s, ct(s), goldMult, expMult, fit);
- rows.push({ key, label: s.label, lvl: s.lvl, diff: s.diff, idx: iS, gold: s.gold, exp: s.exp,
+ rows.push({ key, label: s.label, lvl: s.lvl, diff: s.diff, type: s.type, idx: iS, gold: s.gold, exp: s.exp,
  goldPerSec: r.goldPerSec, expPerSec: r.expPerSec, clearTime: r.clearTime, fit: r.fit,
  goldPerHour: r.goldPerSec * 3600, expPerHour: r.expPerSec * 3600,
  expDensity: s.totalHP ? s.exp / s.totalHP : 0, goldDensity: s.totalHP ? s.gold / s.totalHP : 0,
- totalHP: s.totalHP, waves: s.waves,
- cleared: idxMax < 0 || iS <= idxMax });
+ totalHP: s.totalHP, waves: s.waves, cleared });
  }
  rows.sort((a, b) => a.idx - b.idx);
  const current = rows.find(r => r.key === curKey) || null;
- const frontier = rows.length ? rows[rows.length - 1] : null;
+ // Farming options now include unlocked Plaguelands, but "push / unlock"
+ // progression stays on the normal campaign ladder so an unlocked-but-tough
+ // plague tier never becomes the recommended next campaign clear.
+ const normalRows = rows.filter(r => r.type === 'NORMAL');
+ const frontier = normalRows.length ? normalRows[normalRows.length - 1] : null;
  const push = (frontier && (idxMax < 0 || frontier.idx > idxMax)) ? frontier : null;
 
  const minLvl = current ? current.lvl : 0;
@@ -456,7 +579,7 @@
  const base = heroStats(hs, psd, rstats, stageLevel);
  const c = {}; for (const [st, mods] of Object.entries(base.contrib)) { c[st] = {}; for (const [m, arr] of Object.entries(mods)) c[st][m] = arr.slice(); }
  (c[stat] = c[stat]||{})[mt] = (c[stat][mt]||[]); c[stat][mt].push(value);
- d += effPower(hs, psd, aggregate(c), stageLevel, refDamage(psd), deliveryOf(hk)) - base.power;
+ d += effPower(hs, psd, aggregate(c), stageLevel, refDamage(psd)) - base.power;
  }
  return d;
  }
@@ -610,7 +733,7 @@
  const p = DB.passives[node.val]; if (!p) continue;
  const c = {}; for (const [st, mods] of Object.entries(base.contrib)) { c[st] = {}; for (const [m, arr] of Object.entries(mods)) c[st][m] = arr.slice(); }
  (c[p.st] = c[p.st] || {})[p.mt] = (c[p.st][p.mt] || []); c[p.st][p.mt].push(p.v);
- const dP = effPower(hs, psd, aggregate(c), stageLevel, refDamage(psd), deliveryOf(hk)) - base.power;
+ const dP = effPower(hs, psd, aggregate(c), stageLevel, refDamage(psd)) - base.power;
  if (!best || dP > best.dPower) best = { attrKey: Number(ak), stat: p.st, mod: p.mt, value: p.v, dPower: dP };
  }
  out.push({ heroKey: hk, ap: hs.AbilityPoint, best });
@@ -618,30 +741,153 @@
  return out;
  }
 
+ // ── affix / decoration / engraving / inscription slots ────────────────────
+ // Materials live in engine/materialfx.js (TBH_MATFX), loaded separately so the
+ // research tab can use the same catalogue.  These helpers map the save's
+ // MaterialKey rows back onto its type and grade-slot budget.
+ let MATFX_CACHE = null;
+ function materialFxList() {
+ if (MATFX_CACHE) return MATFX_CACHE;
+ let list = (typeof g !== 'undefined' && g.TBH_MATFX) || null;
+ if (!list && typeof require === 'function') { try { list = require('./materialfx.js'); } catch (e) {} }
+ if (list && list.length) MATFX_CACHE = list;
+ return list || [];
+ }
+ const AFFIX_WEAPON = new Set(['SWORD','SHIELD','BOW','ARROW','STAFF','ORB','SCEPTER','TOME','CROSSBOW','BOLT','AXE','HATCHET']);
+ const AFFIX_ARMOR = new Set(['HELMET','ARMOR','GLOVES','BOOTS']);
+ const AFFIX_TYPES = ['Decoration','Engraving','Inscription'];
+ function affixStatKey(name) {
+ return name === 'Critical Chance Multiplier' ? 'CriticalChance' : String(name).replace(/\bHP\b/g, 'Hp').replace(/\s+/g, '');
+ }
+ function itemAffixCategory(idb) {
+ if (!idb || !idb.gt) return 'Accessory';
+ if (AFFIX_WEAPON.has(idb.gt)) return 'Weapon';
+ if (AFFIX_ARMOR.has(idb.gt)) return 'Armor';
+ return 'Accessory';
+ }
+ function itemAffixSlots(it, idb, fxByKey) {
+ const gs = idb && DB.gradeSlots[idb.grade];
+ const budget = { Decoration: (gs && gs.deco) || 0, Engraving: (gs && gs.engr) || 0, Inscription: (gs && gs.inscr) || 0 };
+ const used = { Decoration: 0, Engraving: 0, Inscription: 0 };
+ for (const e of it.EnchantData || []) {
+ if (!e || !e.MaterialKey) continue;
+ const m = fxByKey[String(e.MaterialKey)]; if (m && m.type && used[m.type] != null) used[m.type]++;
+ }
+ // Newer saves also persist explicit applied totals.  MaterialKey is the
+ // authoritative source (tbhindex uses the same), but the counters rescue old
+ // or UI-mutated rows that lost their MaterialKey.
+ const fields = { Decoration: Number(it.DecorationAppliedTotalCount) || 0, Engraving: Number(it.EngravingAppliedTotalCount) || 0, Inscription: Number(it.InscriptionAppliedTotalCount) || 0 };
+ for (const t of AFFIX_TYPES) if (fields[t] > used[t]) used[t] = fields[t];
+ const open = {}; let total = 0;
+ for (const t of AFFIX_TYPES) { open[t] = Math.max(0, budget[t] - used[t]); total += open[t]; }
+ return { budget, used, open, total, category: itemAffixCategory(idb) };
+ }
+ function affixSuggestions(psd, adv, stageLevel) {
+ const fx = materialFxList(); if (!fx.length) return [];
+ const byKey = {}; for (const m of fx) byKey[String(m.key)] = m;
+ const hsm = heroSaveMap(psd), ism = itemSaveMap(psd), rstats = runeContrib(psd);
+ const out = [];
+ for (const h of adv.perHero) {
+ const hs = hsm[h.heroKey]; if (!hs) continue;
+ const base = heroStats(hs, psd, rstats, stageLevel);
+ const openCats = new Set();
+ for (const item of h.items || []) for (const t of AFFIX_TYPES) if (item.open[t] > 0) openCats.add(item.category);
+ const openType = t => (h.openByType && h.openByType[t]) || 0;
+ const typeRows = [];
+ for (const t of AFFIX_TYPES) {
+ if (!openType(t)) continue;
+ const candidates = new Map();
+ for (const m of fx) {
+ if (m.type !== t) continue;
+ for (const gr of m.grants || []) {
+ if (gr.slot !== 'All slots' && !openCats.has(gr.slot)) continue;
+ const key = affixStatKey(gr.stat); if (!key || candidates.has(key)) continue;
+ const rep = DB.affixRep[key]; if (!rep) continue;
+ candidates.set(key, { key, value: rep.value, mod: rep.mod, materials: [] });
+ }
+ }
+ // attach material names for each candidate
+ for (const c of candidates.values()) {
+ for (const m of fx) {
+ if (m.type !== t) continue;
+ const gs = (m.grants || []).filter(gr => (gr.slot === 'All slots' || openCats.has(gr.slot)) && affixStatKey(gr.stat) === c.key);
+ if (!gs.length) continue;
+ c.materials.push({ key: String(m.key), name: m.name, names: m.names || null, tier: gs[0].tier, range: gs[0].value, grade: m.grade });
+ }
+ c.materials.sort((a, b) => String(b.tier).localeCompare(String(a.tier))).splice(4);
+ }
+ for (const c of candidates.values()) {
+ const cc = {}; for (const [st, mods] of Object.entries(base.contrib)) { cc[st] = {}; for (const [mt, arr] of Object.entries(mods)) cc[st][mt] = arr.slice(); }
+ (cc[c.key] = cc[c.key] || {})[c.mod] = (cc[c.key][c.mod] || []); cc[c.key][c.mod].push(c.value);
+ const s2 = aggregate(cc);
+ const dps = effDpsOf(hs, psd, s2), ehpv = ehp(s2, stageLevel, refDamage(psd));
+ const power = Math.sqrt(Math.max(0, dps) * Math.max(0, ehpv));
+ typeRows.push({ type: t, stat: c.key, value: c.value, mod: c.mod, materials: c.materials, dPower: power - base.power, dDps: dps - base.dps, dEhp: ehpv - base.ehp });
+ }
+ typeRows.sort((a, b) => b.dPower - a.dPower);
+ }
+ // take the top five per affix type, not a cross-type pile
+ const byType = {};
+ for (const r of typeRows) { (byType[r.type] = byType[r.type] || []).push(r); }
+ for (const t in byType) byType[t] = byType[t].slice(0, 5);
+ out.push({ heroKey: h.heroKey, openByType: h.openByType, items: h.items, suggestions: byType });
+ }
+ return out;
+ }
+ function affixAdvice(psd, stageLevel) {
+ stageLevel = stageLevel || refStageLevel(psd);
+ const fx = materialFxList(); const byKey = {}; for (const m of fx) byKey[String(m.key)] = m;
+ const hsm = heroSaveMap(psd), ism = itemSaveMap(psd);
+ const perHero = [];
+ for (const hk of party(psd)) {
+ const hs = hsm[hk]; if (!hs) continue;
+ const openByType = { Decoration: 0, Engraving: 0, Inscription: 0 };
+ const items = [];
+ let total = 0;
+ for (let si = 0; si < 10; si++) {
+ const uid = (hs.equippedItemIds || [])[si]; if (!uid) continue;
+ const it = ism[uid]; if (!it) continue;
+ const idb = DB.items[it.ItemKey]; if (!idb || !idb.gt) continue;
+ const sl = itemAffixSlots(it, idb, byKey);
+ if (!sl.total) continue;
+ for (const t of AFFIX_TYPES) openByType[t] += sl.open[t];
+ total += sl.total;
+ items.push({ slot: si, itemKey: it.ItemKey, grade: idb.grade, level: idb.lvl, category: sl.category, budget: sl.budget, used: sl.used, open: sl.open, total: sl.total });
+ }
+ if (items.length) perHero.push({ heroKey: hk, total, openByType, items });
+ }
+ const adv = { perHero, totalOpen: perHero.reduce((a, h) => a + h.total, 0) };
+ adv.suggestions = affixSuggestions(psd, adv, stageLevel);
+ return adv;
+ }
+
  function enchantAdvisor(psd, stageLevel, affixFactor) {
  stageLevel = stageLevel || refStageLevel(psd);
  affixFactor = affixFactor || 0.25;
  const hsm = heroSaveMap(psd), ism = itemSaveMap(psd), rstats = runeContrib(psd), comp = partyComp(psd);
  const roleStat = role => (role === 'tank' || role === 'bruiser' || role === 'support') ? 'MaxHp' : 'AttackDamage';
+ const fx = materialFxList(), fxByKey = {}; for (const m of fx) fxByKey[String(m.key)] = m;
  const perHero = []; let totalOpen = 0;
  for (const hk of party(psd)) {
  const hs = hsm[hk]; if (!hs) continue;
- let open = 0;
- for (const uid of hs.equippedItemIds || []) {
- if (!uid) continue; const it = ism[uid]; if (!it) continue;
- const idb = DB.items[it.ItemKey], gs = idb && DB.gradeSlots[idb.grade];
- const used = (it.EnchantData || []).filter(e => e && e.StatModKey).length;
- if (gs) open += Math.max(0, gs.extra - used);
+ let open = 0; const openByType = { Decoration: 0, Engraving: 0, Inscription: 0 }, items = [];
+ for (let si = 0; si < 10; si++) {
+ const uid = (hs.equippedItemIds || [])[si]; if (!uid) continue; const it = ism[uid]; if (!it) continue;
+ const idb = DB.items[it.ItemKey]; if (!idb || !idb.gt) continue;
+ const sl = itemAffixSlots(it, idb, fxByKey);
+ if (!sl.total) continue;
+ open += sl.total; totalOpen += sl.total;
+ for (const t of AFFIX_TYPES) openByType[t] += sl.open[t];
+ items.push({ slot: si, itemKey: it.ItemKey, grade: idb.grade, level: idb.lvl, category: sl.category, open: sl.open, total: sl.total });
  }
- totalOpen += open;
  const role = (comp.roles.find(r => r.heroKey === hk) || {}).role || 'dps';
  const stat = roleStat(role), aff = DB.affixRep[stat] || { value: 0, mod: 'FLAT' };
  const perSlot = Math.round(aff.value * affixFactor);
  const base = heroStats(hs, psd, rstats, stageLevel);
  const c = {}; for (const [st, mods] of Object.entries(base.contrib)) { c[st] = {}; for (const [m, arr] of Object.entries(mods)) c[st][m] = arr.slice(); }
  (c[stat] = c[stat] || {})[aff.mod] = (c[stat][aff.mod] || []); for (let i = 0; i < open; i++) c[stat][aff.mod].push(perSlot);
- const estPower = effPower(hs, psd, aggregate(c), stageLevel, refDamage(psd), deliveryOf(hk));
- perHero.push({ heroKey: hk, open, stat, mod: aff.mod, perSlot, basePower: base.power, estPower, dPower: estPower - base.power });
+ const estPower = effPower(hs, psd, aggregate(c), stageLevel, refDamage(psd));
+ perHero.push({ heroKey: hk, open, openByType, items, stat, mod: aff.mod, perSlot, basePower: base.power, estPower, dPower: estPower - base.power });
  }
  return { perHero, totalOpen, affixFactor };
  }
@@ -739,16 +985,20 @@
  const out = [];
  for (const [key, s] of Object.entries(DB.stages)) {
  const b = bandOfLevel(s.lvl);
- if (b != null && bands[b] != null) out.push({ key: Number(key), lvl: s.lvl, label: s.label, diff: s.diff, chance: bands[b], unlocked: psd ? stageUnlocked(key, maxC) : true });
+ if (b == null || bands[b] == null) continue;
+ if (s.type !== 'NORMAL' && s.type !== 'PLAGUE') continue;
+ if (psd && !stageUnlockedAny(psd, key)) continue;
+ out.push({ key: Number(key), lvl: s.lvl, label: s.label, diff: s.diff, type: s.type, chance: bands[b], unlocked: psd ? stageUnlockedAny(psd, key) : true });
  }
  return out.sort((a, b) => a.lvl - b.lvl);
  }
  // rank the player's reachable stages by how much of the wishlist drops there
  function favFarm(psd, favKeys) {
  const infos = (favKeys || []).map(k => { const m = {}; for (const b of dropBands(k)) m[b.band] = b.chance; return { key: Number(k), bands: m }; });
- const maxC = psd.commonSaveData.maxCompletedStage, rows = [];
+ const rows = [];
  for (const [key, s] of Object.entries(DB.stages)) {
- if (!stageUnlocked(key, maxC)) continue;
+ if (s.type !== 'NORMAL' && s.type !== 'PLAGUE') continue;
+ if (!stageUnlockedAny(psd, key)) continue;
  const b = bandOfLevel(s.lvl); if (b == null) continue;
  const favs = infos.filter(f => f.bands[b]).map(f => ({ key: f.key, chance: f.bands[b] }));
  if (favs.length) rows.push({ key: Number(key), lvl: s.lvl, favs, score: favs.reduce((a, f) => a + f.chance, 0) });
@@ -990,10 +1240,10 @@
  function ticksToUnix(ticks) { return Number(ticks) / 1e7 - 62135596800; }
 
  const API = { DB, PARAMS, parseSave, recommend, heroStats, powerDelta, runePlan, runeTreeStatus, gearAdvisor,
- bestFarm, idleInfo, levelInfo, survival, stageDanger, partyComp, enchantAdvisor, apAdvisor,
+ bestFarm, idleInfo, levelInfo, survival, stageDanger, partyComp, enchantAdvisor, affixAdvice, apAdvisor,
  xpForecast, petAdvisor, alchemyValue, gearProgression, runeROI, goldPlan, goalPlan, synthesisPlan, forecast,
  collect, aggregate, dps, ehp, power, mitigation,
- runeContrib, relicStatLines, gold, party, heroSaveMap, gearStatLines, expToNext, partyExp, totalClears, cumXP, ticksToUnix, stageUnlocked,
+ runeContrib, relicStatLines, gold, party, heroSaveMap, gearStatLines, expToNext, partyExp, totalClears, stageClearCount, unlockedPlagueKeys, plagueInfo, cumXP, ticksToUnix, stageUnlocked,
  bestParkStage, refStageLevel, refDamage, projectLevel, fitFactor,
  bandOfLevel, dropBands, dropStages, favFarm, chestInfo, chestPlan, inventory, storageGrid,
  OFFLINE_RUNES: { gold: OFFLINE_GOLD_RUNES, exp: OFFLINE_EXP_RUNES, unlock: OFFLINE_UNLOCK_RUNE } };

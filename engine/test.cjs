@@ -34,15 +34,26 @@ const r = E.recommend(psd, { elapsedSec: 0 });
 const byHero = Object.fromEntries(r.heroes.map(h => [h.heroKey, h]));
 console.log('-- power (POWER uses the corrected stage-dependent armor formula @ stage level 23) --');
 approx(byHero[201].power, 307, 10, 'Ranger 201 POWER');
-approx(byHero[401].power, 579, 10, 'Priest 401 POWER');
-approx(byHero[301].power, 405, 10, 'Sorcerer 301 POWER');
-approx(r.meta.partyDPS, 967, 10, 'party DPS');
+approx(byHero[401].power, 443, 10, 'Priest 401 POWER');
+approx(byHero[301].power, 319, 10, 'Sorcerer 301 POWER');
+approx(r.meta.partyDPS, 770, 10, 'party DPS');
 eq(r.meta.carryHero, 201, 'damage carry = Ranger 201');
 ok(r.meta.carryShare > 0.4, 'carry share > 40% (Ranger is the plurality carry; correct crit ends the old fake monopoly)');
 approx(byHero[201].stats.AttackSpeed, 245, 5, 'Ranger AttackSpeed (raw)');
 
 ok(byHero[201].stats.CriticalChance / 1000 < 1, 'Ranger crit is a sane fraction, not capped at 100%');
-ok(Math.abs(byHero[201].stats.CriticalChance / 1000 - 0.0972) < 0.01, 'Ranger crit ~9.7% (raw 97.2)');
+ok(Math.abs(byHero[201].stats.CriticalChance / 1000 - 0.854) < 0.01, 'Ranger crit ~85.4% (flat 54 + additive 800, tbhindex buckets)');
+// tbhindex's stat value rules: multiplicative rolls are per-mille multipliers,
+// while crit/damage-percent buckets are additive point sums.
+const asAgg = E.aggregate({ AttackSpeed: { FLAT: [100], MULTIPLICATIVE: [192] } });
+ok(Math.abs(asAgg.AttackSpeed - 119.2) < 0.01, 'multiplicative AttackSpeed uses per-mille (100 x 1.192 = 119.2)');
+const projAgg = E.aggregate({ IncreaseProjectileDamage: { ADDITIVE: [450] } });
+ok(projAgg.IncreaseProjectileDamage === 450, 'additive damage-percent bucket is not multiplied away from zero');
+const critAgg = E.aggregate({ CriticalChance: { FLAT: [40], ADDITIVE: [800] } });
+ok(critAgg.CriticalChance === 840, 'additive critical chance is a point sum (40 + 800)');
+const ab = byHero[201].auto;
+ok(ab && Math.abs(ab.attackDamage * ab.attacksPerSecond * ab.critFactor * ab.multiplier - byHero[201].autoDps) < 0.01, 'auto DPS equals the displayed breakdown factors');
+
 
 console.log('\n-- leveling --');
 const byLvl = Object.fromEntries(r.level.map(l => [l.heroKey, l]));
@@ -182,6 +193,36 @@ const inherent = E.gearStatLines('305094', { InherentStats: [{ StatType: 1, ModT
 ok(inherent.some(x => x[0] === 'AttackDamage' && x[1] === 'ADDITIVE' && x[2] === 123), 'save gear inherents replace the template');
 ok(!inherent.some(x => x[0] === 'AttackDamage' && x[1] === 'ADDITIVE' && x[2] === 595), 'old template inherent is not double-counted');
 
+const affixHero = E.heroSaveMap(psd)[r.meta.party[0]];
+const affixBase = E.heroStats(affixHero, psd, undefined, 23);
+const affixPsd = { ...psd, itemSaveDatas: (psd.itemSaveDatas || []).map(it => it.UniqueId === (affixHero.equippedItemIds || []).find(Boolean)
+  ? { ...it, EnchantData: [...(it.EnchantData || []), { StatType: 12, ModType: 0, Value: 5, MaterialKey: 110001, Tier: 1, RecipeType: 0 }] } : it) };
+const affixAfter = E.heroStats(affixHero, affixPsd, undefined, 23);
+ok((affixAfter.stats.FireResistance || 0) === (affixBase.stats.FireResistance || 0) + 5, 'raw EnchantData StatType/Value affixes contribute to stats');
+
+const advice = E.affixAdvice(psd, 23);
+eq(advice.totalOpen, r.enchant.totalOpen, 'affix plan agrees with the enchant-slot count');
+ok(advice.perHero.length > 0 && advice.perHero.every(h => h.openByType && h.items.length), 'affix plan reports open slot types per item');
+ok((advice.suggestions || []).some(h => Object.values(h.suggestions || {}).some(list => list.length && list[0].materials.length)), 'affix plan names material candidates');
+approx(E.ehp({ MaxHp: 1000, DodgeChance: 70 }, 1, 0), 1000 / (1 - 0.07), 1, 'dodge is a per-mille stat (70 raw = 7%), not 70%');
+
+console.log('\n-- stage clear counters (save type 13 not playtime type 15) --');
+const scPsd = { aggregateSaveDatas: [{ Type: 13, SubKey: 201205, Value: 2 }, { Type: 14, SubKey: 201208, Value: 1 }, { Type: 15, SubKey: 0, Value: 1708 }], commonSaveData: { currentStageKey: 0 } };
+eq(E.stageClearCount(scPsd, 201205), 2, 'StageClear reads the per-stage Type 13 counter');
+eq(E.totalClears(scPsd), 2, 'totalClears sums StageClear (not Type 15 PlayTime)');
+const pl = E.unlockedPlagueKeys(scPsd);
+ok(pl.has(201201) && pl.has(201205), 'cleared Plague intensity unlocks stages through that intensity');
+ok(!pl.has(201209), 'Plague unlock does not include unearned higher intensities');
+
+const plaguePsd = { ...psd, aggregateSaveDatas: [...(psd.aggregateSaveDatas || []), { Type: 13, SubKey: 201201, Value: 1 }] };
+const plagueRec = E.recommend(plaguePsd, { elapsedSec: 0 });
+ok((plagueRec.farm.all || []).some(x => x.type === 'PLAGUE' && Number(x.key) === 201201), 'unlocked Plaguelands stages appear in the farm pool');
+
+ok(E.dropStages(300009, plaguePsd).some(x => x.type === 'PLAGUE' && Number(x.key) === 201201), 'item drop lookup includes unlocked Plaguelands');
+const cPsd = { aggregateSaveDatas: [{ Type: 13, SubKey: 201201, Value: 1, Content: 0 }, { Type: 13, SubKey: 201201, Value: 9, Content: 2 }] };
+eq(E.stageClearCount(cPsd, 201201), 1, 'StageClear ignores non-total content rows');
+eq(E.unlockedPlagueKeys(cPsd).has(201201), true, 'Plague unlock also uses total-content StageClear only');
+
 console.log('\n-- data integrity (hardcoded keys vs DB) --');
 const grantsOf = k => { const rd = E.DB.runes[k]; const rl = rd && E.DB.runeLevels[rd.ldk]; return rl ? Object.values(rl).filter(Boolean).map(x => x.st) : []; };
 for (const [keys, st] of [[E.OFFLINE_RUNES.gold, 'OfflineRewardGoldPercent'], [E.OFFLINE_RUNES.exp, 'OfflineRewardExpPercent']]) {
@@ -252,7 +293,7 @@ ok(!favKey || (cpFav.source === 'wishlist' && cpFav.best.favCount >= 1), 'a star
 console.log('\n-- power delta (gear) --');
 const rangerSave = psd.heroSaveDatas.find(h => h.heroKey === 201);
 const d = E.powerDelta(rangerSave, psd, 0, 314141);
-ok(d.dPower > 1000, `swapping Ranger bow->314141 raises POWER by ${round(d.dPower)} (>1000)`);
+ok(d.dPower > 500, `swapping Ranger bow->314141 raises POWER by ${round(d.dPower)} (>500)`);
 ok(Math.abs(d.dEhp) < 1, 'pure weapon swap leaves EHP unchanged');
 
 console.log('\n-- inventory: 9-digit "...900" variant keys fall back to their 6-digit base template --');
