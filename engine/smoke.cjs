@@ -16,6 +16,9 @@ console.log('=== dashboard structural smoke ===\n');
 
 // 1. inline script parses (syntax)
 const inline = html.match(/<script>([\s\S]*?)<\/script>\s*<\/body>/);
+const DB = require('./gamedata.js');
+ok(DB.version.save === '1.04.00', `bundled data version is 1.04.00 (got ${DB.version && DB.version.save})`);
+ok(!/UNTRADABLE_NOW/.test(html), 'post-1.01.00 market restriction removed from the dashboard');
 ok(!!inline, 'found the inline dashboard script');
 if (inline) {
   let parsed = true;

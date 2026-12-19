@@ -306,6 +306,10 @@
  }
  const rows = [];
  for (const [key, s] of Object.entries(DB.stages)) {
+ // Act-boss gates and the new 1.2/1.4 area types are not repeatable farm
+ // targets; keep them in the data set for lookup/records but out of the
+ // per-clear gold/EXP ranking.
+ if (s.type && s.type !== 'NORMAL') continue;
  const iS = idxOf(key);
  const unlocked = iS >= 0 && (idxMax < 0 || iS <= idxMax + 1);
  if (!unlocked) continue;

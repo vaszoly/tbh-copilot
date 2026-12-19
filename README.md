@@ -22,6 +22,8 @@ farm, when to come back, when you'll level, which runes and gear to get, and the
 > Unofficial fan project. Not affiliated with or endorsed by the developers of TBH: Task Bar Hero.
 > All game content, names, sprites and data belong to their respective owners. You need to own and run the game.
 
+> **Bundled data: game version 1.04.00** (17 Dec 2026), refreshed 19 Dec 2026. The full refresh trail is in [DATA_UPDATE.md](DATA_UPDATE.md).
+
 ## Why
 
 Combat is automatic, so the game is less about reflexes and more about decisions: which heroes to field,
@@ -38,7 +40,7 @@ nothing ever leaves your machine.
 | **Farm optimizer** | The wiki Farming Optimizer idea, automated. It calibrates your real clear rate from your measured gold/sec and ranks every cleared stage by gold/hour and exp/hour, with a sortable table (clear time, EXP/HP and Gold/HP density) and level/gold projections at 1/3/5/8 h. It sends you to the dense, fast stage instead of an unclearable floor. |
 | **Records** | Your fastest clear time per stage — auto-captured as you play and editable by hand — shown next to the meta benchmark from the build videos, so you can see how your runs stack up. |
 | **Idle / return timer** | Offline reward curve, the optimal time to come back (the 8 h cap), and what to park on first. |
-| **Interactive rune tree** | All 197 nodes laid out and colored by category. Pick a category (EXP, Combat, Gold, Items, Chest, Inventory, Offline, Utility) and the tree highlights that branch and lists the three cheapest buyable nodes. Almost-free runes are called out. |
+| **Interactive rune tree** | All 262 nodes laid out and colored by category. Pick a category (EXP, Combat, Gold, Items, Chest, Inventory, Offline, Utility) and the tree highlights that branch and lists the three cheapest buyable nodes. Almost-free runes are called out. |
 | **Gear comparator** | For any slot, the DPS / EHP delta of every item: the ones in your bag and the ones you don't have yet (capped to gear you can realistically farm), with live Steam Market prices, listing links, and **where each item drops**. ★ an item and the Farm tab gains a wishlist view that ranks stages by where your favorites actually drop. |
 | **Shop / build planner** | Pick the effects you want (Decorations, Engravings, Inscriptions), see which materials grant them, and build a cart with live Steam Market prices — then open every listing with one click. |
 | **Sell advisor** | With the market limited to 4 listing slots on an 8 h relist interval, it ranks your tradeable gear and materials by estimated value *per slot* (Steam price × how fast that grade tends to sell), compares each against its NPC gold value, and tracks the four slots with an 8 h countdown and a background "slot free" notification. Liquidity is a labeled estimate by grade, not live Steam volume. |
@@ -81,20 +83,21 @@ The save (encrypted ES3 / AES-CBC) is decrypted with Web Crypto, and the game da
 into `engine/gamedata.js`. On browsers with the File System Access API (Chrome/Edge) it watches the save
 live; on other browsers it falls back to a standard file picker. There is no backend and no build step;
 the only things fetched from the network are web fonts and the optional Steam Market prices — your save
-data is never part of any request.
+data is never part of any request. The bundled tables are regenerated from tbhindex’s current datamine
+with `node engine/update_from_tbhindex.cjs`; see [DATA_UPDATE.md](DATA_UPDATE.md).
 
 One engine drives both surfaces: `engine/engine.js` (UMD, runs in the browser and in Node) computes
 effective DPS/EHP, leveling, the calibrated farm optimizer, idle, the rune tree and planners, and the
 gear and enchant deltas. Every tab calls the same `recommend()`. The stat model uses the exact formulas
 recovered from the game binary (via the community wiki) and was checked against the in-game Status panel,
-and an 83-assertion test suite validates it against a real save on every push.
+and a 132-assertion test suite validates it against a real save on every push.
 
 ```
 index.html            landing page
 dashboard.html        the whole app (open this)
 engine/               engine.js, gamedata.js, i18n.js, demo.js, tests, build scripts
 assets/               game icons and sprites the UI shows
-data/                 trimmed stage and rune tables
+data/                 legacy wiki-build inputs (the app reads engine/gamedata.js)
 ```
 
 ## Development
@@ -102,7 +105,8 @@ data/                 trimmed stage and rune tables
 There is deliberately no toolchain: edit a file, refresh the browser.
 
 ```bash
-node engine/test.cjs    # run the engine test suite (83 assertions vs a real save)
+node engine/test.cjs    # run the engine test suite (132 assertions vs a real save)
+node engine/update_from_tbhindex.cjs  # refresh the bundled game tables from tbhindex
 ```
 
 CI runs the same suite on every push. Issues and PRs are welcome — and if the

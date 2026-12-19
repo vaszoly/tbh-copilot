@@ -82,7 +82,9 @@ ok(r.farm.frontier && r.farm.frontier.idx >= (r.farm.current ? r.farm.current.id
 
 console.log('\n-- rune tree --');
 const rt = r.runeTree;
-ok(rt && Object.keys(rt.nodes).length === 197, `tree has 197 nodes (got ${rt && Object.keys(rt.nodes).length})`);
+ok(rt && Object.keys(rt.nodes).length === 262, `tree has 262 nodes (got ${rt && Object.keys(rt.nodes).length})`);
+ok(Object.keys(E.DB.runes).every(k => E.DB.runeNodes[k] && E.DB.runeLevels[E.DB.runes[k].ldk]), 'every rune has a tree node and level table');
+ok(E.DB.runeTree.edges.length === 261, `rune tree is one connected 262-node tree (${E.DB.runeTree.edges.length} edges)`);
 ok(rt.bounds && rt.edges && rt.edges.length > 100, 'tree has bounds + edges');
 const statuses = {};
 for (const n of Object.values(rt.nodes)) statuses[n.status] = (statuses[n.status] || 0) + 1;
@@ -127,6 +129,37 @@ ok(r.forecast && Array.isArray(r.forecast.nextLevel), 'forecast/timeline compute
 ok(r.heroes.every(h => typeof h.skillDpsEst === 'number'), 'per-hero skill-DPS estimate present');
 ok(byHero[201].skillDpsEst < byHero[201].dps, 'skill-DPS is a minor add vs the carry auto-attack (kept separate)');
 ok(typeof r.meta.partySkillDps === 'number', 'party skill-DPS total in meta');
+
+console.log('\n-- 1.04.00 data refresh --');
+eq(E.DB.version.save, '1.04.00', 'bundled data version');
+eq(Object.keys(E.DB.gear).length, 6334, 'gear templates');
+eq(Object.keys(E.DB.gearTypes).length, 20, 'gear types include jewelry');
+eq(Object.keys(E.DB.items).length, 6780, 'items (incl. legacy/current chest boxes)');
+eq(Object.keys(E.DB.pets).length, 10, 'pets incl. current event pets');
+eq(Object.keys(E.DB.runeNodes).length, 262, 'rune nodes');
+eq(Object.keys(E.DB.runes).length, 262, 'rune definitions');
+eq(Object.keys(E.DB.craft).length, 63, 'crafting recipes (tiers 1-9)');
+eq(E.DB.stages['201201'].type, 'PLAGUE', 'Plaguelands stages bundled');
+ok(E.DB.stages['201201'].lvl === 40 && E.DB.stages['201201'].name['en-US'].includes('Plaguelands'), 'Nightmare Plaguelands metadata');
+eq(E.DB.stages['301140'].type, 'CRACK', 'Shining Rift dungeon stages bundled');
+eq(E.DB.dungeons.length, 37, 'dungeon stage count');
+eq(E.DB.events.length, 3, 'event stage count');
+eq(E.DB.stageOrder.length, 120, 'linear progression still the base 120 stages');
+eq(E.DB.boxDrops['90'].length > 0, true, 'level-90 normal box drop table present');
+eq(E.DB.heroes['101'].AttackSpeed, 80, '1.01.00 Knight base attack speed');
+eq(E.DB.heroes['401'].MovementSpeed, 770, '1.01.00 Priest base movement speed');
+eq(E.DB.passives['101062'].v, 5, '1.01.00 Knight 60-point passive value');
+ok(E.DB.itemSell['302193'] > 0, 'new lvl 90 gear has NPC sell value');
+ok(E.DB.itemCubeExp['302193'] > 0, 'new lvl 90 gear has cube exp');
+eq(E.DB.itemSell['300001'], 10, 'legacy sell value retained');
+eq(!!E.DB.itemSell['201201'], false, 'stage boxes are not priced as gear');
+const assetPaths = [
+  ...Object.values(E.DB.items).map(x => x.icon),
+  ...Object.values(E.DB.runeNodes).map(x => x.icon),
+  ...Object.values(E.DB.monsterArt).map(x => x.icon),
+].filter(Boolean);
+ok(assetPaths.length > 5000 && assetPaths.every(p => fs.existsSync(path.join(__dirname, '..', 'assets', p.slice(1)))),
+   `all ${assetPaths.length} bundled icon paths resolve to local files`);
 
 console.log('\n-- data integrity (hardcoded keys vs DB) --');
 const grantsOf = k => { const rd = E.DB.runes[k]; const rl = rd && E.DB.runeLevels[rd.ldk]; return rl ? Object.values(rl).filter(Boolean).map(x => x.st) : []; };

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Legacy maintenance script for the taskbarhero.wiki mirror, which stopped at
+# game 1.00.17.  For the current 1.2/1.4 tables use engine/update_from_tbhindex.cjs.
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 W="$ROOT/data/wiki"; mkdir -p "$W/t"

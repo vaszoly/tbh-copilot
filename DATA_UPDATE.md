@@ -1,0 +1,90 @@
+# Data refresh — game 1.00.17 → 1.04.00 (19 Dec 2026)
+
+TBH Co-pilot's last bundled update was **1.00.17 (20 Jun 2026)**. The game has
+had four content releases since then. This refresh brings the bundled tables up
+to **1.04.00 (17 Dec 2026)**, the newest release available on the day of the
+refresh.
+
+The official Steam announcements are the source for the change list. The table
+data itself comes from [tbhindex](https://tbhindex.com/), whose datamine is the
+current one the user pointed at; the older `taskbarhero.wiki` mirror still
+reports 1.00.17 and was only used as the fallback baseline for fields tbhindex
+does not publish.
+
+## What changed in the game
+
+| Version | Date | Main points affecting the co-pilot |
+|---|---|---|
+| 1.00.18–1.00.28 | 22 Jun–15 Jul 2026 | Market reopens, item-restriction and trade fixes, chest cooldown changes, level-101 offline EXP display fix, many save/trade hotfixes. |
+| 1.01.00–1.01.05 | 22 Jul–11 Aug 2026 | **Celestial / Divine / Cosmic materials and gear become tradable again.** Hero balance: attack speeds, movement speeds and passive values (Knight, Priest, Hunter, Slayer), resistances and armor caps, ranged-monster damage reductions. |
+| 1.02.00–1.02.08 | 8–22 Sep 2026 | **Plaguelands** (Contamination, intensity, plague chests), level-90 items, new unique stats, new runes, chest/rune balance. |
+| 1.03.00–1.03.02 | 22–27 Oct 2026 | **Relic system**, Plaguelands improvements, Halloween event/pets and skins, new stash DLC, rune fixes. |
+| 1.04.00 | 17 Dec 2026 | **Guilds, Plaza/Camp chat, Soulstone Altar**, Resource Sanctuary and Gold Smelter dungeons, Shining Rift, Mirrorworld outfits, Cube/alchemy/corrosion improvements, more balance. |
+
+The official source is the game's Steam news feed:
+<https://steamcommunity.com/app/3678970/allnews/>. The 1.04.00 notes are also
+mirrored on [tbhindex's patch-notes page](https://tbhindex.com/wiki/patch-notes).
+
+## What was refreshed in the bundle
+
+`engine/gamedata.js` was rebuilt from tbhindex's 1.04.00 modules with
+`engine/update_from_tbhindex.cjs`:
+
+- **6,780 items** and **6,334 gear templates** (was 5,944 / 5,760), including
+  the new level-90 items and the jewellery gear types (`AMULET`, `RING`,
+  `EARING`, `BRACER`).
+- **229 stage records**: the 120 linear stages, the 60 Plaguelands stages, the
+  9 Contaminated Act Bosses, the 37 dungeon stages (Shining Rift, Deep Shrifts,
+  Resource Sanctuary, Gold Smelter, Guild Soulstone Altar) and the 3 event
+  stages.
+- **262 runes** (was 197), including the Plague, Rift, chest and
+  synthesis/alchemy/corrosion branches, with the exact tree layout/parent links,
+  localized names, prices and effects.
+- **10 pets** (was 8), including the two Halloween event pets.
+- **134 monsters** with current attack/HP/speed values and idle art.
+- **104 research materials** with the 1.01 resistance/stat changes and the
+  game’s localized item names where published.
+- **154 stage/chest drop tables** and the current level-90 normal-monster box
+  table, so the drop finder and chest planner see current drops.
+- **63 crafting recipes** (tiers 1–9), rebuilt from the item-side recipe data.
+- Current hero base stats and passive-skill values (the 1.01 balance pass).
+- Market gating updated: the temporary top-three-grade restriction from
+  1.00.20 was **removed** in 1.01.00, and is no longer applied in the Sell,
+  Gear and Cube advisors.
+- The demo payload was regenerated from the committed save fixture with the new
+  tables. The fixture itself is unchanged and still exercises an older save.
+
+New artwork was added for the new items, runes, monsters and chest boxes. Old
+PNG artwork and all existing data fallbacks are retained.
+
+## Intentionally unchanged / known gaps
+
+The refresh updates every table the current UI consumes. It does **not** add
+new screens or a save model for the new social systems. In particular, Relic
+effects, Guild bonuses, Plaza/Camp chat, outfits and Steam friends are not part
+of the co-pilot's existing feature set, and relic stats are therefore not
+added to the projected party DPS/EHP yet. Their stage, chest, item and drop
+data is bundled because the existing selectors and planners use those tables.
+The base linear farm optimizer continues to rank the 120 normal stages, as
+before; the new area types are available in the data bundle but are not
+silently mixed into the old progression model.
+
+The wiki-only tables that tbhindex does not publish (per-level EXP curve,
+offline-reward curve, random-affix tier table and the synthesis summary) are
+carried forward from the 1.00.17 baseline. They are unchanged by the official
+notes above. The old `engine/update_data.sh`/`build_bundle.py` path remains for
+the historical wiki mirror, but prints a notice that the mirror stops at
+1.00.17; use `node engine/update_from_tbhindex.cjs` for current data.
+
+## Verification
+
+- `node engine/test.cjs` — 132 assertions, including version, item/gear counts,
+  rune-tree connectivity, new-area rows, post-1.01 hero values and market
+  values.
+- `node engine/smoke.cjs` — dashboard script parse, tab wiring, i18n coverage
+  and the cache-buster guard.
+
+Data source and license: TBH Index's tables are a datamine of the game's own
+data files. The game content remains the property of its rights holders. This
+document records provenance only; the bundled game data keeps the project's
+existing attribution notice.

@@ -26,3 +26,6 @@ Thumbs.db
 .gstack/
 
 .ferod.*
+
+# raw tbhindex module cache used by engine/update_from_tbhindex.cjs
+/data/tbhindex/

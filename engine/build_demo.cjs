@@ -1,7 +1,10 @@
 
 
 const E = require('./engine.js'), fs = require('path').join, p = require('path');
-const path = p.join(__dirname, '..', 'runtime', 'save_snapshot.json');
+// Prefer the local live snapshot, but the committed fixture is enough to rebuild
+// the demo in a clean clone / CI.
+const livePath = p.join(__dirname, '..', 'runtime', 'save_snapshot.json');
+const path = require('fs').existsSync(livePath) ? livePath : p.join(__dirname, 'fixtures', 'save_fixture.json');
 const snap = JSON.parse(require('fs').readFileSync(path, 'utf8'));
 const psd = E.parseSave(snap.PlayerSaveData.value);
 const gps = 50;
