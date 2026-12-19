@@ -749,6 +749,29 @@
  };
  for (const l in SELL) { UI[l] = Object.assign(UI[l] || {}, SELL[l]); }
 
+ // UI additions after the 1.04 data refresh (kept separate so the large locale
+ // tables above stay unchanged).
+ const UIX = {
+ 'en-US': { g_ownonly: 'owned only', g_auto: 'auto', g_skill: 'skills', g_dps_note: 'Auto attack + estimated active-skill damage', it_relic: 'Relic', it_reliquary: 'Reliquary' },
+ 'pt-BR': { g_ownonly: 'só possuídos', g_auto: 'auto', g_skill: 'habilidades', g_dps_note: 'Ataque automático + dano estimado de habilidades ativas', it_relic: 'Relíquia', it_reliquary: 'Reliquário' },
+ 'es-ES': { g_ownonly: 'solo poseídos', g_auto: 'auto', g_skill: 'habilidades', g_dps_note: 'Ataque automático + daño estimado de habilidades activas', it_relic: 'Reliquia', it_reliquary: 'Reliquiario' },
+ 'fr-FR': { g_ownonly: 'possédés uniquement', g_auto: 'auto', g_skill: 'compétences', g_dps_note: 'Attaque automatique + dégâts estimés des compétences actives', it_relic: 'Relique', it_reliquary: 'Reliquaire' },
+ 'de-DE': { g_ownonly: 'nur besessene', g_auto: 'Auto', g_skill: 'Fähigkeiten', g_dps_note: 'Autoangriff + geschätzter Schaden aktiver Fähigkeiten', it_relic: 'Relikt', it_reliquary: 'Reliquiar' },
+ 'ja-JP': { g_ownonly: '所持品のみ', g_auto: '通常攻撃', g_skill: 'スキル', g_dps_note: '通常攻撃＋アクティブスキルの推定ダメージ', it_relic: 'レリック', it_reliquary: 'レリカリー' },
+ 'ko-KR': { g_ownonly: '보유만', g_auto: '일반 공격', g_skill: '스킬', g_dps_note: '일반 공격 + 활성 스킬 추정 피해', it_relic: '유물', it_reliquary: '유물함' },
+ 'zh-Hans': { g_ownonly: '仅已拥有', g_auto: '普攻', g_skill: '技能', g_dps_note: '普攻 + 主动技能估算伤害', it_relic: '遗物', it_reliquary: '圣物匣' },
+ 'zh-Hant': { g_ownonly: '僅已擁有', g_auto: '普攻', g_skill: '技能', g_dps_note: '普攻 + 主動技能估算傷害', it_relic: '遺物', it_reliquary: '聖物匣' },
+ 'ru-RU': { g_ownonly: 'только имеющиеся', g_auto: 'автоатака', g_skill: 'навыки', g_dps_note: 'Автоатака + оценочный урон активных навыков', it_relic: 'Реликвия', it_reliquary: 'Реликварий' },
+ 'pl-PL': { g_ownonly: 'tylko posiadane', g_auto: 'auto', g_skill: 'umiejętności', g_dps_note: 'Atak automatyczny + szacowane obrażenia aktywnych umiejętności', it_relic: 'Relikt', it_reliquary: 'Relikwiarz' },
+ 'tr-TR': { g_ownonly: 'yalnızca sahip olunanlar', g_auto: 'otomatik saldırı', g_skill: 'yetenekler', g_dps_note: 'Otomatik saldırı + aktif yeteneklerin tahmini hasarı', it_relic: 'Kalıntı', it_reliquary: 'Kalıntı Kutusu' },
+ 'uk-UA': { g_ownonly: 'лише наявні', g_auto: 'автоатака', g_skill: 'навички', g_dps_note: 'Автоатака + оцінна шкода активних навичок', it_relic: 'Реліквія', it_reliquary: 'Релікварій' },
+ 'id-ID': { g_ownonly: 'hanya dimiliki', g_auto: 'serangan otomatis', g_skill: 'skill', g_dps_note: 'Serangan otomatis + perkiraan kerusakan skill aktif', it_relic: 'Relik', it_reliquary: 'Relikuari' },
+ 'th-TH': { g_ownonly: 'เฉพาะที่มี', g_auto: 'โจมตีอัตโนมัติ', g_skill: 'สกิล', g_dps_note: 'โจมตีอัตโนมัติ + ความเสียหายสกิลแอคทีฟโดยประมาณ', it_relic: 'รีลิก', it_reliquary: 'หีบวัตถุโบราณ' },
+ 'vi-VN': { g_ownonly: 'chỉ sở hữu', g_auto: 'tự động', g_skill: 'kỹ năng', g_dps_note: 'Đánh thường + sát thương kỹ năng chủ động ước tính', it_relic: 'Thánh tích', it_reliquary: 'Hộp thánh tích' },
+ };
+ for (const l in UIX) { UI[l] = Object.assign(UI[l] || {}, UIX[l]); }
+
+
  function t(locale, key, vars) {
  const tbl = UI[locale] || UI['en-US'];
  let s = (tbl && tbl[key] != null) ? tbl[key] : (UI['en-US'][key] != null ? UI['en-US'][key] : key);

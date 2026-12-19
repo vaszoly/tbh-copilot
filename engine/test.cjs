@@ -134,7 +134,7 @@ console.log('\n-- 1.04.00 data refresh --');
 eq(E.DB.version.save, '1.04.00', 'bundled data version');
 eq(Object.keys(E.DB.gear).length, 6334, 'gear templates');
 eq(Object.keys(E.DB.gearTypes).length, 20, 'gear types include jewelry');
-eq(Object.keys(E.DB.items).length, 6780, 'items (incl. legacy/current chest boxes)');
+eq(Object.keys(E.DB.items).length, 7522, 'items (incl. legacy/current chest boxes, relics and reliquaries)');
 eq(Object.keys(E.DB.pets).length, 10, 'pets incl. current event pets');
 eq(Object.keys(E.DB.runeNodes).length, 262, 'rune nodes');
 eq(Object.keys(E.DB.runes).length, 262, 'rune definitions');
@@ -160,6 +160,27 @@ const assetPaths = [
 ].filter(Boolean);
 ok(assetPaths.length > 5000 && assetPaths.every(p => fs.existsSync(path.join(__dirname, '..', 'assets', p.slice(1)))),
    `all ${assetPaths.length} bundled icon paths resolve to local files`);
+
+console.log('\n-- relics / reliquaries --');
+eq(Object.keys(E.DB.relics).length, 360, 'relic definitions');
+eq(Object.keys(E.DB.reliquaries).length, 382, 'reliquary definitions');
+eq(Object.keys(E.DB.statTypes).length, 63, 'numeric stat map');
+ok(E.DB.items['792015'] && E.DB.items['792015'].type === 'RELIQUARY' && E.DB.items['792015'].icon, 'reliquary item key resolves with type/icon');
+ok(E.DB.items['745005'] && E.DB.items['745005'].type === 'RELIC', 'relic item key resolves with type');
+const relLines = E.relicStatLines({ itemSaveDatas: [
+  { UniqueId: 991001, ItemKey: 790001, RelicData: { SlotColors: [], InherentStats: [] } },
+  { UniqueId: 991002, ItemKey: 710001, RelicData: { Value: 30 } },
+], relicEquipSaveData: { ReliquarySlots: [{ ReliquaryUid: 991001, RelicUids: [991002] }] } });
+ok(relLines.some(x => x[0] === 'AttackDamage' && x[1] === 'ADDITIVE' && x[2] === 30), 'equipped relic contributes its rolled stat');
+const relicHero = E.heroStats(E.heroSaveMap(psd)[r.meta.party[0]], { ...psd,
+  itemSaveDatas: [...(psd.itemSaveDatas || []), { UniqueId: 991003, ItemKey: 710005, RelicData: { Value: 5 } }, { UniqueId: 991004, ItemKey: 790001, RelicData: { SlotColors: [], InherentStats: [] } }],
+  relicEquipSaveData: { ReliquarySlots: [{ ReliquaryUid: 991004, RelicUids: [991003] }] },
+}, undefined, 23);
+const relicBase = E.heroStats(E.heroSaveMap(psd)[r.meta.party[0]], psd, undefined, 23);
+ok((relicHero.stats.FireResistance || 0) === (relicBase.stats.FireResistance || 0) + 5, 'relic stats flow into hero stats');
+const inherent = E.gearStatLines('305094', { InherentStats: [{ StatType: 1, ModType: 1, Value: 123 }, { StatType: 3, ModType: 0, Value: 7 }] });
+ok(inherent.some(x => x[0] === 'AttackDamage' && x[1] === 'ADDITIVE' && x[2] === 123), 'save gear inherents replace the template');
+ok(!inherent.some(x => x[0] === 'AttackDamage' && x[1] === 'ADDITIVE' && x[2] === 595), 'old template inherent is not double-counted');
 
 console.log('\n-- data integrity (hardcoded keys vs DB) --');
 const grantsOf = k => { const rd = E.DB.runes[k]; const rl = rd && E.DB.runeLevels[rd.ldk]; return rl ? Object.values(rl).filter(Boolean).map(x => x.st) : []; };
@@ -189,7 +210,8 @@ if (ffm.length) ok(ffm[0].favs.length >= 1 && ffm[0].score > 0, 'favFarm top sta
 
 console.log('\n-- inventory / stash --');
 const inv = E.inventory(psd);
-ok(inv.length === psd.itemSaveDatas.length, `inventory returns every item instance (${inv.length})`);
+ok(inv.length === psd.itemSaveDatas.length - 1, `inventory hides opened stage boxes (${inv.length} real items)`);
+ok(inv.every(i => i.type !== 'STAGEBOX'), 'stage boxes are not listed as inventory');
 ok(inv.every(i => ['equipped', 'stash', 'inventory', 'trading', 'loose'].includes(i.loc)), 'every item has a valid location');
 ok(inv.filter(i => i.loc === 'equipped').length > 0, 'some items resolve as equipped');
 ok(inv.filter(i => i.loc === 'stash').length > 0, 'some items resolve to the stash');

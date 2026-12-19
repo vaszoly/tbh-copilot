@@ -30,9 +30,10 @@ mirrored on [tbhindex's patch-notes page](https://tbhindex.com/wiki/patch-notes)
 `engine/gamedata.js` was rebuilt from tbhindex's 1.04.00 modules with
 `engine/update_from_tbhindex.cjs`:
 
-- **6,780 items** and **6,334 gear templates** (was 5,944 / 5,760), including
-  the new level-90 items and the jewellery gear types (`AMULET`, `RING`,
-  `EARING`, `BRACER`).
+- **7,522 items** and **6,334 gear templates** (was 5,944 / 5,760), including
+  the new level-90 items, the jewellery gear types (`AMULET`, `RING`,
+  `EARING`, `BRACER`), and 742 Relic/Reliquary items with their localized names
+  and 75 shared artwork files.
 - **229 stage records**: the 120 linear stages, the 60 Plaguelands stages, the
   9 Contaminated Act Bosses, the 37 dungeon stages (Shining Rift, Deep Shrifts,
   Resource Sanctuary, Gold Smelter, Guild Soulstone Altar) and the 3 event
@@ -44,15 +45,28 @@ mirrored on [tbhindex's patch-notes page](https://tbhindex.com/wiki/patch-notes)
 - **134 monsters** with current attack/HP/speed values and idle art.
 - **104 research materials** with the 1.01 resistance/stat changes and the
   game’s localized item names where published.
+- **360 Relics and 382 Reliquaries** with their grades, stat definitions, pools,
+  resonance metadata and art, plus the numeric stat map used to resolve rolled
+  inherent stats.
 - **154 stage/chest drop tables** and the current level-90 normal-monster box
   table, so the drop finder and chest planner see current drops.
 - **63 crafting recipes** (tiers 1–9), rebuilt from the item-side recipe data.
 - Current hero base stats and passive-skill values (the 1.01 balance pass).
+- Saved gear **InherentStats** now override the illustrative template stats on
+  the new random-inherent items. Equipped Relic and Reliquary base stats are
+  applied party-wide in DPS/EHP; conditional resonance and unique-modifier
+  behaviour is still outside the model.
 - Market gating updated: the temporary top-three-grade restriction from
   1.00.20 was **removed** in 1.01.00, and is no longer applied in the Sell,
   Gear and Cube advisors.
 - The demo payload was regenerated from the committed save fixture with the new
   tables. The fixture itself is unchanged and still exercises an older save.
+- Follow-up UI/data fixes: the Steam price path now uses TBH Index’s CORS-enabled
+  price mirror (Steam/proxy fallback remains), the Items tab hides opened stage
+  boxes and labels Relics/Reliquaries, the Gear comparator gained an **owned only**
+  filter, the hero sheet now shows auto-attack + estimated-skill DPS instead of
+  a mismatched single formula, and market lookups use the item key’s A/B/C
+  variant instead of always pricing the A listing.
 
 New artwork was added for the new items, runes, monsters and chest boxes. Old
 PNG artwork and all existing data fallbacks are retained.
@@ -60,14 +74,14 @@ PNG artwork and all existing data fallbacks are retained.
 ## Intentionally unchanged / known gaps
 
 The refresh updates every table the current UI consumes. It does **not** add
-new screens or a save model for the new social systems. In particular, Relic
-effects, Guild bonuses, Plaza/Camp chat, outfits and Steam friends are not part
-of the co-pilot's existing feature set, and relic stats are therefore not
-added to the projected party DPS/EHP yet. Their stage, chest, item and drop
-data is bundled because the existing selectors and planners use those tables.
-The base linear farm optimizer continues to rank the 120 normal stages, as
-before; the new area types are available in the data bundle but are not
-silently mixed into the old progression model.
+new screens or a save model for the new social systems. Guild bonuses, Plaza/Camp
+chat, outfits and Steam friends remain outside the co-pilot's feature set.
+Relic stats are now applied, but conditional resonance bonuses and unique
+modifier effects are not simulated yet. The new area, chest, item and drop data
+is bundled because the existing selectors and planners use those tables. The
+base linear farm optimizer continues to rank the 120 normal stages, as before;
+the new area types are available in the data bundle but are not silently mixed
+into the old progression model.
 
 The wiki-only tables that tbhindex does not publish (per-level EXP curve,
 offline-reward curve, random-affix tier table and the synthesis summary) are
@@ -78,9 +92,9 @@ the historical wiki mirror, but prints a notice that the mirror stops at
 
 ## Verification
 
-- `node engine/test.cjs` — 132 assertions, including version, item/gear counts,
-  rune-tree connectivity, new-area rows, post-1.01 hero values and market
-  values.
+- `node engine/test.cjs` — 142 assertions, including version, item/gear counts,
+  rune-tree connectivity, new-area rows, post-1.01 hero values, relic stat
+  contribution, rolled gear inherents and hidden stage boxes.
 - `node engine/smoke.cjs` — dashboard script parse, tab wiring, i18n coverage
   and the cache-buster guard.
 

@@ -160,6 +160,7 @@ async function main() {
     'tbhNames', 'tbhRunes', 'tbhRuneCosts', 'tbhSkillTree', 'tbhPets',
     'tbhChestNames', 'heroStatCalc', 'gradeConstants',
     'useWikiBackTo', 'obtainSources', 'itemI18n', 'patchNotesData',
+    'relicData', 'relicHelpers',
   ];
   const files = {};
   for (const n of names) {
@@ -200,6 +201,7 @@ async function main() {
   const activeRaw = evalObject(skillSrc, activeStart);
   const heroSrc = read('heroStatCalc');
   const heroBase = evalObject(heroSrc, heroSrc.indexOf('{', heroSrc.indexOf('s={101:{AttackDamage')));
+  const statTypes = evalObject(heroSrc, heroSrc.indexOf('{', heroSrc.indexOf('a={1:')));
   const gradeSrc = read('gradeConstants');
   const gradeConst = evalObject(gradeSrc, gradeSrc.indexOf('{', gradeSrc.indexOf('x={Common:{inherentSlots')));
 
@@ -208,6 +210,33 @@ async function main() {
   const chestBase = evalObject(chestSrc, chestSrc.indexOf('{', chestSrc.indexOf('var n={')));
   const chestFullStart = chestSrc.indexOf('{', chestSrc.indexOf('h={...n,'));
   const chestNames = evalObject(chestSrc, chestFullStart, { n: chestBase });
+
+  // Relics and Reliquaries are separate item types with their own table, names
+  // and artwork.  They appear in itemSaveDatas (71xxxx-75xxxx / 79xxxx) and are
+  // equipped through relicEquipSaveData, not through a hero's gear slots.
+  const relicSrc = read('relicData');
+  const reliquariesRaw = vm.runInNewContext('(' + extractBalancedArray(relicSrc, relicSrc.indexOf('[{key:790001,grade')) + ')', {});
+  const relicsRaw = vm.runInNewContext('(' + extractBalancedArray(relicSrc, relicSrc.indexOf('[{key:710001,grade')) + ')', {});
+  const relicNameObj = evalObject(relicSrc, relicSrc.indexOf('{', relicSrc.indexOf('m={names:')));
+  const relicNames = relicNameObj.names || {};
+  const relicHelperSrc = read('relicHelpers');
+  const relicLocaleFiles = Object.fromEntries(
+    [...relicHelperSrc.matchAll(/"\.\.\/\.\.\/i18n\/relics\/([^"]+)\.js":\(\)=>n\(\(\)=>import\(`\.\/([^`]+)`\)/g)]
+      .map(m => [m[1], m[2]])
+  );
+  const relicLocalNames = { 'en-US': relicNames };
+  for (const [loc, fn] of Object.entries(relicLocaleFiles)) {
+    const app = LOCALE_MAP[loc];
+    if (!app) continue;
+    const src = await get(SITE + '/assets/' + fn, path.join(CACHE, fn));
+    const first = src.indexOf('{');
+    try {
+      const obj = evalObject(src, first);
+      relicLocalNames[app] = obj.names || {};
+    } catch (e) { log('relic locale parse failed:', loc, e.message); }
+  }
+  log('relics/reliquaries:', relicsRaw.length + '/' + reliquariesRaw.length, '| names:', Object.keys(relicNames).length,
+      '| locales:', Object.keys(relicLocalNames).length);
 
   // Localised item names.  The module lists exactly which hashed file belongs to
   // each locale, so we follow its own map instead of guessing filenames.
@@ -313,6 +342,35 @@ async function main() {
       };
       itemNameSource[key] = { 'en-US': (chestNames[key] && chestNames[key].name) || 'Box ' + key };
     }
+  }
+
+  // Relics / Reliquaries are inventory items too; tbhindex merges them into its
+  // own item table with a dedicated RELIC type and /items/relics artwork.
+  out.relics = {};
+  out.reliquaries = {};
+  out.statTypes = statTypes;
+  for (const r of relicsRaw) {
+    const key = String(r.key);
+    out.items[key] = { gt: null, grade: gradeFull(r.grade), lvl: null, type: 'RELIC',
+      icon: `/items/relics/${r.icon}.webp` };
+    out.relics[key] = { grade: gradeFull(r.grade), color: r.color, icon: r.icon, stat: r.stat, extra: r.extra || null };
+    const nm = {};
+    for (const loc of LOCALES) { const n = relicLocalNames[loc] && relicLocalNames[loc][key]; if (n) nm[loc] = n; }
+    if (!nm['en-US'] && relicNames[key]) nm['en-US'] = relicNames[key];
+    if (Object.keys(nm).length) itemNameSource[key] = nm;
+  }
+  for (const r of reliquariesRaw) {
+    const key = String(r.key);
+    out.items[key] = { gt: null, grade: gradeFull(r.grade), lvl: null, type: 'RELIQUARY',
+      icon: `/items/relics/${r.icon}.webp` };
+    out.reliquaries[key] = {
+      grade: gradeFull(r.grade), icon: r.icon, pool: r.pool, stats: r.stats,
+      slots: r.slots, resonance: r.resonance,
+    };
+    const nm = {};
+    for (const loc of LOCALES) { const n = relicLocalNames[loc] && relicLocalNames[loc][key]; if (n) nm[loc] = n; }
+    if (!nm['en-US'] && relicNames[key]) nm['en-US'] = relicNames[key];
+    if (Object.keys(nm).length) itemNameSource[key] = nm;
   }
 
   // Sell/cube values are not published by tbhindex.  The game's values are a
@@ -775,6 +833,18 @@ async function main() {
     imgOk++;
   }
   log('item icons written:', imgOk, 'cached:', imgSkip, 'webp tasks:', imgTasks.length);
+
+  // relic / reliquary artwork (tbhindex serves these under /items/relics/)
+  const relicIcons = new Set([...relicsRaw, ...reliquariesRaw].map(r => r.icon).filter(Boolean));
+  const relicTasks = [];
+  for (const icon of relicIcons) {
+    const dest = path.join(ROOT, 'assets', 'items', 'relics', icon + '.webp');
+    if (!fs.existsSync(dest) || fs.statSync(dest).size === 0) relicTasks.push({ dest, url: SITE + '/items/relics/' + icon + '.webp' });
+  }
+  for (const t of relicTasks) {
+    try { await getBuffer(t.url, t.dest); } catch (e) { log('relic icon failed:', t.url, e.message); }
+  }
+  log('relic icons:', relicIcons.size, 'new:', relicTasks.length);
 
   // rune icons: old PNGs stay, new runes use tbhindex's webp assets
   const runeTasks = [];

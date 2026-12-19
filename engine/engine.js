@@ -61,14 +61,75 @@
  return out;
  }
 
- function gearStatLines(gearKey) {
- const gr = DB.gear[gearKey]; if (!gr) return [];
- const idb = DB.items[gearKey];
+ function baseItemKey(key) {
+ const n = Number(key);
+ if (!Number.isFinite(n)) return key;
+ if (DB.items[n] || DB.gear[n] || DB.relics && DB.relics[n] || DB.reliquaries && DB.reliquaries[n]) return n;
+ const b = Math.floor(n / 1000);
+ if (DB.items[b] || DB.gear[b] || DB.relics && DB.relics[b] || DB.reliquaries && DB.reliquaries[b]) return b;
+ return n;
+ }
+ function gearStatLines(gearKey, itemSave) {
+ const key = baseItemKey(gearKey);
+ const gr = DB.gear[key]; if (!gr) return [];
+ const idb = DB.items[key];
  const gt = idb ? DB.gearTypes[idb.gt] : null;
  const out = [];
  if (gt && gt.b1s && gr.b1 != null) out.push([gt.b1s, gt.b1m, gr.b1]);
  if (gt && gt.b2s && gr.b2 != null) out.push([gt.b2s, gt.b2m, gr.b2]);
+ const MODS = ['FLAT', 'ADDITIVE', 'MULTIPLICATIVE'];
+ // 1.02+ items carry a random inherent pool.  The save records the actual
+ // rolled stats (StatType/ModType/Value); use them instead of the template's
+ // illustrative `inh` lines.  Older/unequipped items keep the template.
+ const rolled = gr.pool && itemSave && Array.isArray(itemSave.InherentStats) && itemSave.InherentStats.length
+   ? itemSave.InherentStats : null;
+ if (rolled) {
+ for (const r of rolled) {
+ const st = DB.statTypes && DB.statTypes[String(r.StatType)];
+ const v = Number(r.Value);
+ if (!st || !Number.isFinite(v)) continue;
+ out.push([st, MODS[Number(r.ModType) || 0] || 'FLAT', v]);
+ }
+ } else {
  for (const [st, mt, v] of gr.inh || []) out.push([st, mt, v]);
+ }
+ return out;
+ }
+
+ function relicStatLines(psd) {
+ const out = [];
+ const slots = (((psd || {}).relicEquipSaveData || {}).ReliquarySlots || []).slice(0, 2);
+ if (!slots.length) return out;
+ const items = itemSaveMap(psd);
+ const MODS = ['FLAT', 'ADDITIVE', 'MULTIPLICATIVE'];
+ const add = (st, mt, v) => {
+ if (!st || !Number.isFinite(v)) return;
+ if (st === 'DecreaseAttackDamage') { out.push(['AttackDamage', 'MULTIPLICATIVE', -v]); return; }
+ if (st === 'AttackAndCastSpeed') { out.push(['AttackSpeed', mt, v]); out.push(['CastSpeed', mt, v]); return; }
+ out.push([st, mt, v]);
+ };
+ for (const slot of slots) {
+ if (!slot) continue;
+ const rq = items[String(slot.ReliquaryUid)];
+ if (rq) {
+ const rd = rq.RelicData || {};
+ for (const inh of rd.InherentStats || []) {
+ const st = DB.statTypes && DB.statTypes[String(inh.StatType)];
+ if (st) add(st, MODS[Number(inh.ModType) || 0] || 'FLAT', Number(inh.Value));
+ }
+ }
+ for (const uid of slot.RelicUids || []) {
+ if (!uid) continue;
+ const it = items[String(uid)];
+ if (!it) continue;
+ const rk = baseItemKey(it.ItemKey);
+ const def = DB.relics && DB.relics[rk];
+ if (!def || !def.stat) continue;
+ const v = Number((it.RelicData || {}).Value);
+ if (!Number.isFinite(v)) continue;
+ add(def.stat.type, def.stat.mod || 'FLAT', v);
+ }
+ }
  return out;
  }
 
@@ -81,7 +142,7 @@
  for (const uid of heroSave.equippedItemIds || []) {
  if (!uid) continue;
  const si = ism[uid]; if (!si) continue;
- for (const [st, mt, v] of gearStatLines(si.ItemKey)) add(st, mt, v);
+ for (const [st, mt, v] of gearStatLines(si.ItemKey, si)) add(st, mt, v);
 
  for (const e of si.EnchantData || []) {
  if (e && e.StatModKey) { const sm = DB.statMods[`${e.StatModKey}:${e.Tier}`]; if (sm) add(sm.st, sm.mt, e.Value || 0); }
@@ -96,6 +157,7 @@
  for (const [rst, val] of Object.entries(runeStats || {})) {
  if (RUNE_MAP[rst] && val) add(RUNE_MAP[rst][0], RUNE_MAP[rst][1], val);
  }
+ for (const [st, mt, v] of relicStatLines(psd)) add(st, mt, v);
  return c;
  }
 
@@ -188,7 +250,7 @@
  delivery, contrib: c, stageLevel };
  }
 
- function powerDelta(heroSave, psd, slot, newGearKey, runeStats, stageLevel) {
+ function powerDelta(heroSave, psd, slot, newGearKey, runeStats, stageLevel, newItem) {
  stageLevel = stageLevel || refStageLevel(psd);
  const dmg = refDamage(psd), delivery = deliveryOf(heroSave.heroKey);
  runeStats = runeStats || runeContrib(psd);
@@ -199,8 +261,9 @@
 
  const c = {}; for (const [st, mods] of Object.entries(base.contrib)) { c[st] = {}; for (const [mt, arr] of Object.entries(mods)) c[st][mt] = arr.slice(); }
  const rm = (st, mt, v) => { if (c[st] && c[st][mt]) { const i = c[st][mt].indexOf(v); if (i >= 0) c[st][mt].splice(i, 1); } };
- if (oldKey) for (const [st, mt, v] of gearStatLines(oldKey)) rm(st, mt, v);
- if (newGearKey) for (const [st, mt, v] of gearStatLines(newGearKey)) { (c[st] = c[st]||{})[mt] = (c[st][mt]||[]); c[st][mt].push(v); }
+ const oldItem = oldUid ? ism[oldUid] : null;
+ if (oldKey) for (const [st, mt, v] of gearStatLines(oldKey, oldItem)) rm(st, mt, v);
+ if (newGearKey) for (const [st, mt, v] of gearStatLines(newGearKey, newItem)) { (c[st] = c[st]||{})[mt] = (c[st][mt]||[]); c[st][mt].push(v); }
  const s2 = aggregate(c);
  const next = { dps: effDpsOf(heroSave, psd, s2, delivery), ehp: ehp(s2, stageLevel, dmg), power: effPower(heroSave, psd, s2, stageLevel, dmg, delivery) };
  return { base: { dps: base.dps, ehp: base.ehp, power: base.power },
@@ -766,12 +829,23 @@
  }
  const mark = (rows, name) => { for (const r of rows || []) { const u = r.ItemUniqueId; if (u && u !== '0' && u !== 0 && !loc[String(u)]) { loc[String(u)] = name; slotOf[String(u)] = r.Index; } } };
  mark(psd.stashSaveDatas, 'stash'); mark(psd.inventorySaveDatas, 'inventory'); mark(psd.tradingStashSaveDatas, 'trading');
+ // Relics live in relicEquipSaveData rather than a hero's equipment slots.
+ // Mark them as equipped and keep them out of the loose/stash fallback.
+ for (const slot of ((psd.relicEquipSaveData || {}).ReliquarySlots || [])) {
+ if (!slot) continue;
+ for (const u of [slot.ReliquaryUid, ...(slot.RelicUids || [])]) if (u && u !== '0' && u !== 0) {
+ loc[String(u)] = 'equipped'; if (slotOf[String(u)] == null) slotOf[String(u)] = -1;
+ }
+ }
  const items = [];
  for (const it of psd.itemSaveDatas || []) {
  // some gear instances carry a 9-digit ItemKey = <6-digit template>*1000 + a 900 variant suffix the item DB doesn't list; fall back to the base template so name/grade/type/icon resolve instead of a bare "#<key>" with a broken icon.
    let key = it.ItemKey, idb = DB.items[String(key)];
    if (!idb) { const base = Math.floor(key / 1000); if (DB.items[String(base)]) { key = base; idb = DB.items[String(base)]; } }
    idb = idb || {};
+   // Stage boxes are logged in itemSaveDatas when opened, but they are not
+   // inventory; the game stores unopened chests separately in BoxData.
+   if (idb.type === 'STAGEBOX') continue;
  const u = String(it.UniqueId);
  const enchants = Array.isArray(it.EnchantCount) ? it.EnchantCount.reduce((a, b) => a + (b || 0), 0) : 0;
  items.push({
@@ -919,7 +993,7 @@
  bestFarm, idleInfo, levelInfo, survival, stageDanger, partyComp, enchantAdvisor, apAdvisor,
  xpForecast, petAdvisor, alchemyValue, gearProgression, runeROI, goldPlan, goalPlan, synthesisPlan, forecast,
  collect, aggregate, dps, ehp, power, mitigation,
- runeContrib, gold, party, heroSaveMap, gearStatLines, expToNext, partyExp, totalClears, cumXP, ticksToUnix, stageUnlocked,
+ runeContrib, relicStatLines, gold, party, heroSaveMap, gearStatLines, expToNext, partyExp, totalClears, cumXP, ticksToUnix, stageUnlocked,
  bestParkStage, refStageLevel, refDamage, projectLevel, fitFactor,
  bandOfLevel, dropBands, dropStages, favFarm, chestInfo, chestPlan, inventory, storageGrid,
  OFFLINE_RUNES: { gold: OFFLINE_GOLD_RUNES, exp: OFFLINE_EXP_RUNES, unlock: OFFLINE_UNLOCK_RUNE } };
