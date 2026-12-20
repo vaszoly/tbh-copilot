@@ -268,7 +268,6 @@
  'IncreaseMeleeDamage', 'IncreaseProjectileDamage', 'IncreaseAreaOfEffectDamage',
  'IncreaseSummonDamage', 'IncreaseProjectileSpeed', 'AreaOfEffect',
  'IncreaseExpAmount', 'SkillHealIncrease', 'SkillDurationIncrease', 'SkillRangeExpansion',
- 'Multistrike', 'ProjectileCount',
  ]);
  function aggregate(c) {
  const out = {};
@@ -280,6 +279,10 @@
  ? (flat + add) * mult
  : flat * (1 + add / PARAMS.PERCENT_DIVISOR) * mult;
  }
+ // tbhindex's display normalizer adds AllElementalResistance into the three
+ // elemental resistances.
+ const allEl = out.AllElementalResistance || 0;
+ if (allEl) for (const r of ['FireResistance', 'ColdResistance', 'LightningResistance']) out[r] = (out[r] || 0) + allEl;
  return out;
  }
 
@@ -349,8 +352,12 @@
  const dodge = Math.min(s.DodgeChance || 0, 750) / 1000;
  const block = Math.min(s.BlockChance || 0, 750) / 1000;
  const armorRed = mitigation(s.Armor || 0, sl, dmg);
- const dr = Math.min(s.DamageReduction || 0, 900) / 1000;
- return Math.max(0.01, (1 - dodge) * (1 - block * 0.5) * (1 - armorRed) * (1 - dr));
+ const dr = Math.min(s.DamageReduction || 0, 750) / 1000;
+ // tbhindex ehpFrom: absorption is raw/10 and reduces the reference hit.
+ const absorb = Math.max(0, s.DamageAbsorption || 0) / 10;
+ const refHit = Math.max(1, dmg || 0);
+ const absorbMult = Math.max(1, refHit - absorb) / refHit;
+ return Math.max(1e-9, (1 - dodge) * (1 - block * 0.5) * (1 - armorRed) * (1 - dr) * absorbMult);
  }
  const ehp = (s, sl, dmg) => (s.MaxHp || 0) / mitigMult(s, sl, dmg);
  const power = (s, sl, dmg, delivery) => Math.sqrt(Math.max(0, dpsOf(s, delivery)) * Math.max(0, ehp(s, sl, dmg)));
@@ -362,6 +369,21 @@
  const SKILL_BASE_PROJECTILES = { 20201: 3 };
  const SKILL_NO_MULTISTRIKE = new Set([10401, 10501, 30401, 40301, 40401, 50501, 60301]);
  const SKILL_SUMMON = new Set([30401, 50501]);
+// tbhindex skill animation timings (pre/action/post seconds).  Used only for
+ // the activation frequency, matching tbhindex's skillDpsFrom.
+ const SKILL_TIMINGS = {10101:{pre:.05,action:1,post:.15},10201:{pre:.01,action:.25,post:.3},10301:{pre:.01,action:.17,post:.3},10401:{pre:.01,action:1,post:.3},10501:{pre:.01,action:1,post:.3},10601:{pre:.01,action:.25,post:.3},20101:{pre:.05,action:.25,post:.25},20201:{pre:.05,action:.6,post:.35},20301:{pre:.05,action:1.3,post:.3},20401:{pre:.05,action:.6,post:.03},20501:{pre:.05,action:1.4,post:.2},20601:{pre:.05,action:.6,post:.1},30101:{pre:.05,action:1,post:.4},30201:{pre:.05,action:1,post:.2},30301:{pre:.05,action:1.5,post:.35},30401:{pre:.02,action:.3,post:.5},30501:{pre:.05,action:.5,post:.35},30601:{pre:.05,action:.5,post:.35},40101:{pre:.05,action:.6,post:.25},40201:{pre:.05,action:.6,post:.25},40301:{pre:.05,action:.9,post:.25},40401:{pre:.05,action:.6,post:.25},40501:{pre:.05,action:.6,post:.25},40601:{pre:.05,action:.6,post:.25},50101:{pre:.05,action:.6,post:.25},50201:{pre:.05,action:.6,post:.25},50301:{pre:.05,action:.6,post:.25},50401:{pre:.05,action:.45,post:.05},50501:{pre:.05,action:.5,post:.2},50601:{pre:.05,action:.6,post:.25},60101:{pre:.05,action:.4,post:.1},60201:{pre:.05,action:.6,post:.25},60301:{pre:.05,action:.6,post:.25},60401:{pre:.05,action:.6,post:.25},60501:{pre:.05,action:.6,post:.25},60601:{pre:.05,action:.6,post:.25}};
+ const SKILL_CAST_ATTACK = new Set([20101, 10301]);
+ function skillCastTime(skillKey, activation, castSpeed, atkSpeed) {
+ const t = SKILL_TIMINGS[skillKey]; if (!t) return 0;
+ const sk = Number(skillKey);
+ if (SKILL_CAST_ATTACK.has(sk)) return (t.pre + t.action) / Math.max(0.01, atkSpeed);
+ if (sk === 60501) return t.pre + t.action + t.post;
+ const mode = activation === 'COOLDOWN' ? 'CAST_SPEED' : (activation === 'CONTINUOUS' ? 'NONE' : 'ATTACK_SPEED');
+ if (mode === 'NONE') return t.pre + t.action + t.post;
+ if (mode === 'CAST_SPEED') return t.pre + t.action / Math.max(0.01, castSpeed) + t.post;
+ const r = Math.max(0.01, atkSpeed);
+ return ((t.pre + t.post) / (t.pre + t.action + t.post) + t.action) / r;
+ }
  function skillDmgMult(s, delivery, element) {
  let m = 1;
  for (const token of String(delivery || '').split(/\s+/)) {
@@ -379,6 +401,7 @@
  const AD = stats.AttackDamage || 0;
  const cc = critChance(stats), critF = 1 - cc + cc * critMult(stats);
  const as = atkPerSec(stats);
+ const castSpeed = (stats.CastSpeed || 0) / 1000;
  const cdrBase = Math.min(0.75, (stats.CooldownReduction || 0) / PARAMS.PERCENT_DIVISOR);
  const equipped = new Set();
  for (const sk of heroSave.equippedSKillKey || []) if (sk > 0) equipped.add(Number(sk));
@@ -416,9 +439,19 @@
  const projCount = (SKILL_BASE_PROJECTILES[sk] || 1) + projectiles + (takesMulti && /\bProjectile\b/.test(String(delivery)) ? Math.max(0, stats.ProjectileCount || 0) : 0);
  let perCast = (val / 1000) * AD * critF * skillDmgMult(stats, delivery, elem) * dmgX * hitCount * projCount;
  if (SKILL_SUMMON.has(Number(sk))) perCast *= (1 + summonRate) * (1 + summonCap);
- if (equipped.has(Number(sk)) && s.act === 'COOLDOWN') {
+ const castTime = skillCastTime(Number(sk), s.act, castSpeed || 1, as);
+ if (equipped.has(Number(sk))) {
+ let freq = 0;
+ if (s.act === 'BASEATTACK_COUNT') {
+ const need = Math.max(1, Math.ceil((s.cd - atkLess - (stats.BaseAttackCountReduction || 0)) * atkMult));
+ const activation = (as > 0 ? need / as : Infinity) + hitCount * castTime;
+ freq = activation > 0 && Number.isFinite(activation) ? 1 / activation : 0;
+ } else if (s.act === 'COOLDOWN') {
  const effCd = Math.max(0.1, s.cd * (1 - Math.min(1, cdrPct)) * (1 - cdrBase) - cdFlat);
- total += perCast * (1 + as * cc * cdPerCrit) / effCd;
+ const activation = effCd / (1 + as * cc * cdPerCrit) + hitCount * castTime;
+ freq = activation > 0 ? 1 / activation : 0;
+ }
+ total += perCast * freq;
  }
  const pr = proc[sk] || 0;
  if (pr > 0) total += perCast * as * pr;

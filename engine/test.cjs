@@ -33,10 +33,10 @@ const r = E.recommend(psd, { elapsedSec: 0 });
 
 const byHero = Object.fromEntries(r.heroes.map(h => [h.heroKey, h]));
 console.log('-- power (POWER uses the corrected stage-dependent armor formula @ stage level 23) --');
-approx(byHero[201].power, 270, 10, 'Ranger 201 POWER');
-approx(byHero[401].power, 443, 10, 'Priest 401 POWER');
-approx(byHero[301].power, 305, 10, 'Sorcerer 301 POWER');
-approx(r.meta.partyDPS, 633, 10, 'party DPS');
+approx(byHero[201].power, 362, 10, 'Ranger 201 POWER');
+approx(byHero[401].power, 395, 10, 'Priest 401 POWER');
+approx(byHero[301].power, 255, 10, 'Sorcerer 301 POWER');
+approx(r.meta.partyDPS, 840, 10, 'party DPS');
 eq(r.meta.carryHero, 201, 'damage carry = Ranger 201');
 ok(r.meta.carryShare > 0.4, 'carry share > 40% (Ranger is the plurality carry; correct crit ends the old fake monopoly)');
 approx(byHero[201].stats.AttackSpeed, 245, 5, 'Ranger AttackSpeed (raw)');
@@ -53,6 +53,15 @@ const critAgg = E.aggregate({ CriticalChance: { FLAT: [40], ADDITIVE: [800] } })
 ok(Math.abs(critAgg.CriticalChance - 72) < 1e-9, 'critical chance additive roll is a multiplier (40 × 1.8 = 72)');
 const critExample = E.aggregate({ CriticalChance: { FLAT: [100], ADDITIVE: [1000] } });
 ok(Math.abs(critExample.CriticalChance - 200) < 1e-9, '10% direct + 100% multiplier = 20% critical chance');
+const msAgg = E.aggregate({ Multistrike: { FLAT: [1], ADDITIVE: [1000] } });
+ok(Math.abs(msAgg.Multistrike - 2) < 1e-9, 'Multistrike additive multiplies flat (1 × 2), not point-sum');
+const resAgg = E.aggregate({ FireResistance: { FLAT: [10] }, AllElementalResistance: { FLAT: [5] } });
+ok(resAgg.FireResistance === 15, 'All Elemental Resistance is folded into fire/cold/lightning');
+const absorb = E.ehp({ MaxHp: 1000, DamageAbsorption: 100 }, 1, 1000);
+ok(Math.abs(absorb - 1000 / 0.99) < 0.01, 'Damage Absorption reduces the reference hit (raw/10)');
+const drCap = E.ehp({ MaxHp: 1000, DamageReduction: 2000 }, 1, 0);
+ok(Math.abs(drCap - 4000) < 0.01, 'Damage Reduction is capped at 75% like tbhindex');
+ok(byHero[201].skillDpsEst > 100, 'BASEATTACK_COUNT skills (Rapid Fire) contribute skill DPS');
 const ab = byHero[201].auto;
 ok(ab && Math.abs(ab.attackDamage * ab.attacksPerSecond * ab.critFactor * ab.multiplier - byHero[201].autoDps) < 0.01, 'auto DPS equals the displayed breakdown factors');
 
@@ -256,6 +265,15 @@ E.DB.gear['325193'].uniq = 0;
 const meteorWithout = E.powerDelta(meteorHero, psd, 0, 325193, undefined, undefined, meteorItem);
 E.DB.gear['325193'].uniq = savedUniq;
 ok(meteorWith.dDps > meteorWithout.dDps + 1, 'Meteor cooldown reduction unique increases the DPS of the equipped skill');
+const rangerBaseHero = E.heroSaveMap(psd)[201];
+const rangerActHero = { ...rangerBaseHero, equippedSKillKey: [20001, 20101, 20301, 20501] };
+const actItem = { ItemKey: 316193 };
+const actWith = E.powerDelta(rangerActHero, psd, 0, 316193, undefined, undefined, actItem);
+const actSaved = E.DB.gear['316193'].uniq;
+E.DB.gear['316193'].uniq = 0;
+const actWithout = E.powerDelta(rangerActHero, psd, 0, 316193, undefined, undefined, actItem);
+E.DB.gear['316193'].uniq = actSaved;
+ok(actWith.dDps > actWithout.dDps + 1, 'unique -2 activation count increases the equipped skill DPS');
 
 const advice = E.affixAdvice(psd, 23);
 eq(advice.totalOpen, r.enchant.totalOpen, 'affix plan agrees with the enchant-slot count');

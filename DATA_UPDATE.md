@@ -111,6 +111,15 @@ the historical wiki mirror, but prints a notice that the mirror stops at
 - The do-now planner now counts only owned, role-positive affix upgrades (add or
   replace; EHP for Priest, DPS for others) and net-positive gear upgrades. Pet
   and empty-jewelry reminder actions were removed.
+- Audited every tbhindex stat bucket. Fixed: Multistrike/ProjectileCount were
+  wrongly in the additive-point set; All Elemental Resistance now folds into
+  fire/cold/lightning; EHP now uses Damage Absorption and the 75% Damage
+  Reduction cap; skill DPS now includes BASEATTACK_COUNT skills (Rapid Fire,
+  Piercing Arrow), BaseAttackCountReduction, CastSpeed/cast timing and the
+  atkCountLess/atkCountMult uniques. Area of Effect and CastSpeed displays use
+  the tbhindex normalization. Remaining estimate: skill-specific multi-hit/tick
+  parts, AOE target counts and party buffs; EHP is evaluated at the current
+  stage, not tbhindex's max-stage reference.
 - Affix slot detection now uses the live `EnchantData` entries capped by the
   current `EnchantCount`, and ignores lifetime `*AppliedTotalCount` counters.
   Removed affixes no longer occupy slots or hide free slots.
@@ -146,7 +155,7 @@ the historical wiki mirror, but prints a notice that the mirror stops at
 
 ## Verification
 
-- `node engine/test.cjs` — 200 assertions, including version, item/gear counts,
+- `node engine/test.cjs` — 206 assertions, including version, item/gear counts,
   rune-tree connectivity, new-area rows, post-1.01 hero values, relic stat
   contribution, rolled gear inherents, applied affixes, material-level affix
   candidates/ownership, affix replacement targets, gear deltas with rolled item
