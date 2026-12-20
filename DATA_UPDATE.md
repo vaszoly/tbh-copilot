@@ -102,6 +102,10 @@ the historical wiki mirror, but prints a notice that the mirror stops at
   compounded to an order-of-magnitude DPS overestimate on high-level 1.04 gear.
 - Rolled decoration/engraving/inscription entries are read from the save's
   `StatType`/`ModType`/`Value`, and defense buckets use the same per-mille rules.
+- Critical Chance now uses the game's two mechanisms: direct FLAT chance plus the
+  ADDITIVE Critical Chance Multiplier — `(base + flat) × (1 + additive/1000)`.
+  The old point-sum treatment produced 8.6% + 271.7% = 280.3%. Critical Damage
+  additive rolls remain point sums.
 - The hero sheet exposes the factor-by-factor auto DPS calculation and shows the
   estimated active-skill part separately.
 - The do-now planner now counts only owned, role-positive affix upgrades (add or
@@ -142,7 +146,7 @@ the historical wiki mirror, but prints a notice that the mirror stops at
 
 ## Verification
 
-- `node engine/test.cjs` — 199 assertions, including version, item/gear counts,
+- `node engine/test.cjs` — 200 assertions, including version, item/gear counts,
   rune-tree connectivity, new-area rows, post-1.01 hero values, relic stat
   contribution, rolled gear inherents, applied affixes, material-level affix
   candidates/ownership, affix replacement targets, gear deltas with rolled item

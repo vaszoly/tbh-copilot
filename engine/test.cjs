@@ -33,16 +33,16 @@ const r = E.recommend(psd, { elapsedSec: 0 });
 
 const byHero = Object.fromEntries(r.heroes.map(h => [h.heroKey, h]));
 console.log('-- power (POWER uses the corrected stage-dependent armor formula @ stage level 23) --');
-approx(byHero[201].power, 307, 10, 'Ranger 201 POWER');
+approx(byHero[201].power, 270, 10, 'Ranger 201 POWER');
 approx(byHero[401].power, 443, 10, 'Priest 401 POWER');
-approx(byHero[301].power, 354, 10, 'Sorcerer 301 POWER');
-approx(r.meta.partyDPS, 770, 10, 'party DPS');
+approx(byHero[301].power, 305, 10, 'Sorcerer 301 POWER');
+approx(r.meta.partyDPS, 633, 10, 'party DPS');
 eq(r.meta.carryHero, 201, 'damage carry = Ranger 201');
 ok(r.meta.carryShare > 0.4, 'carry share > 40% (Ranger is the plurality carry; correct crit ends the old fake monopoly)');
 approx(byHero[201].stats.AttackSpeed, 245, 5, 'Ranger AttackSpeed (raw)');
 
 ok(byHero[201].stats.CriticalChance / 1000 < 1, 'Ranger crit is a sane fraction, not capped at 100%');
-ok(Math.abs(byHero[201].stats.CriticalChance / 1000 - 0.854) < 0.01, 'Ranger crit ~85.4% (flat 54 + additive 800, tbhindex buckets)');
+ok(Math.abs(byHero[201].stats.CriticalChance / 1000 - 0.0972) < 0.01, 'Ranger crit ~9.7% (5.4% flat × 1.8 multiplier)');
 // tbhindex's stat value rules: multiplicative rolls are per-mille multipliers,
 // while crit/damage-percent buckets are additive point sums.
 const asAgg = E.aggregate({ AttackSpeed: { FLAT: [100], MULTIPLICATIVE: [192] } });
@@ -50,7 +50,9 @@ ok(Math.abs(asAgg.AttackSpeed - 119.2) < 0.01, 'multiplicative AttackSpeed uses 
 const projAgg = E.aggregate({ IncreaseProjectileDamage: { ADDITIVE: [450] } });
 ok(projAgg.IncreaseProjectileDamage === 450, 'additive damage-percent bucket is not multiplied away from zero');
 const critAgg = E.aggregate({ CriticalChance: { FLAT: [40], ADDITIVE: [800] } });
-ok(critAgg.CriticalChance === 840, 'additive critical chance is a point sum (40 + 800)');
+ok(Math.abs(critAgg.CriticalChance - 72) < 1e-9, 'critical chance additive roll is a multiplier (40 × 1.8 = 72)');
+const critExample = E.aggregate({ CriticalChance: { FLAT: [100], ADDITIVE: [1000] } });
+ok(Math.abs(critExample.CriticalChance - 200) < 1e-9, '10% direct + 100% multiplier = 20% critical chance');
 const ab = byHero[201].auto;
 ok(ab && Math.abs(ab.attackDamage * ab.attacksPerSecond * ab.critFactor * ab.multiplier - byHero[201].autoDps) < 0.01, 'auto DPS equals the displayed breakdown factors');
 
@@ -79,7 +81,7 @@ const rTgt = r.runes.firstDpsPath.steps.find(x => x.key === r.runes.firstDpsPath
 ok(rTgt && /AttackDamage/.test(rTgt.st), 'DPS-path target is an attack-damage rune');
 
 console.log('\n-- gear --');
-eq(r.gear.swaps.length, 2, 'two worthwhile gear swaps at this save state');
+eq(r.gear.swaps.length, 1, 'one worthwhile gear swap at this save state');
 eq(r.gear.emptyJewelry.length, 12, 'empty jewelry slots (4/hero × 3)');
 const rangerWeapon = r.gear.slots.find(s => s.heroKey === 201 && s.slot === 0);
 ok(rangerWeapon && rangerWeapon.current && rangerWeapon.current.gearType === 'BOW', 'Ranger main weapon is a BOW');

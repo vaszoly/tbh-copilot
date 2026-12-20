@@ -249,13 +249,15 @@
  }
 
  // tbhindex's stat value formula (heroStatCalc) treats these stats as sums of
- // their flat + additive rolls, not as a percentage of the flat base.  For
- // example, +200 CriticalChance is 20 percentage points on top of the hero's
- // base chance, not 20% of it.  The consumers below already divide by 1000
- // (crit/crit-damage) or 1000 (percentage-point damage buckets), so keeping the
- // raw sum here matches the game's Status panel and build calculator.
+ // their flat + additive rolls, not as a percentage of the flat base.  The
+ // consumers below divide by 1000 (crit/crit-damage) or 1000 (percentage-point
+ // damage buckets), matching the game's Status panel and build calculator.
+ // Critical Chance is deliberately NOT in this set: its FLAT roll is the direct
+ // chance, while its ADDITIVE roll is the Critical Chance Multiplier, applied as
+ // flat * (1 + additive/1000) * multiplicative.  Critical Damage additive rolls
+ // are still point sums.
  const ADDITIVE_POINT_STATS = new Set([
- 'CriticalChance', 'CriticalDamage', 'CooldownReduction',
+ 'CriticalDamage', 'CooldownReduction',
  'BlockChance', 'DodgeChance', 'MaxDodgeChance', 'MaxBlockChance',
  'ElementalDodgeChance', 'ElementalBlockChance', 'MaxElementalDodgeChance', 'MaxElementalBlockChance',
  'DamageReduction', 'DamageAbsorption', 'HpLeech', 'HpRegenPerSec',
@@ -282,7 +284,7 @@
  }
 
  const atkPerSec = s => (s.AttackSpeed || 0) / 100;
- const critChance = s => Math.min((s.CriticalChance || 0) / PARAMS.PERCENT_DIVISOR, 1);
+ const critChance = s => Math.min((s.CriticalChance || 0) / PARAMS.PERCENT_DIVISOR, 1); // multiplicative bucket already applied
  const critMult = s => (s.CriticalDamage || 0) / PARAMS.CRITDMG_DIVISOR;
  const avgHit = s => (s.AttackDamage || 0) * (1 - critChance(s) + critChance(s) * critMult(s));
 
