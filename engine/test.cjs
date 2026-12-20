@@ -197,14 +197,14 @@ ok(!inherent.some(x => x[0] === 'AttackDamage' && x[1] === 'ADDITIVE' && x[2] ==
 const affixHero = E.heroSaveMap(psd)[r.meta.party[0]];
 const affixBase = E.heroStats(affixHero, psd, undefined, 23);
 const affixPsd = { ...psd, itemSaveDatas: (psd.itemSaveDatas || []).map(it => it.UniqueId === (affixHero.equippedItemIds || []).find(Boolean)
-  ? { ...it, EnchantData: [...(it.EnchantData || []), { StatType: 12, ModType: 0, Value: 5, MaterialKey: 110001, Tier: 1, RecipeType: 0 }] } : it) };
+  ? { ...it, EnchantData: [...(it.EnchantData || []), { StatType: 12, ModType: 0, Value: 5, MaterialKey: 110001, Tier: 1, RecipeType: 0 }], EnchantCount: [1, 0, 0] } : it) };
 const affixAfter = E.heroStats(affixHero, affixPsd, undefined, 23);
 ok((affixAfter.stats.FireResistance || 0) === (affixBase.stats.FireResistance || 0) + 5, 'raw EnchantData StatType/Value affixes contribute to stats');
 
 const pdUid = (affixHero.equippedItemIds || []).find(Boolean);
 const pdSlot = (affixHero.equippedItemIds || []).indexOf(pdUid);
 const pdPsd = { ...psd, itemSaveDatas: (psd.itemSaveDatas || []).map(it => it.UniqueId === pdUid
-  ? { ...it, EnchantData: [{ StatType: 1, ModType: 0, Value: 500, MaterialKey: 110001, Tier: 1, RecipeType: 0 }] } : it) };
+  ? { ...it, EnchantData: [{ StatType: 1, ModType: 0, Value: 500, MaterialKey: 110001, Tier: 1, RecipeType: 0 }], EnchantCount: [1, 0, 0] } : it) };
 const pdItem = pdPsd.itemSaveDatas.find(it => it.UniqueId === pdUid);
 const pdSame = E.powerDelta(affixHero, pdPsd, pdSlot, pdItem.ItemKey, undefined, undefined, pdItem);
 ok(Math.abs(pdSame.dDps) < 1e-6, 'powerDelta re-equipping the same item is neutral including its affixes');
@@ -240,10 +240,12 @@ ok(afc && afc.all.length > 0 && afc.all.some(c => c.owned > 0), 'affix candidate
 ok(afc.all.every(c => c.materialKey && c.stat && Number.isFinite(c.dDps) && Number.isFinite(c.dEhp)), 'affix candidates expose material, stat and DPS/EHP deltas');
 
 const repWeapon = (psd.itemSaveDatas || []).find(it => String(it.UniqueId) === String((E.heroSaveMap(psd)[201] || {}).equippedItemIds?.[0]));
-const repItem = { ...repWeapon, EnchantData: [...(repWeapon.EnchantData || []), { MaterialKey: 110001, StatType: 25, ModType: 0, Value: 910, Tier: 7 }] };
+const repItem = { ...repWeapon, EnchantData: [...(repWeapon.EnchantData || []), { MaterialKey: 110001, StatType: 25, ModType: 0, Value: 910, Tier: 7 }], EnchantCount: [1, 0, 0], DecorationAppliedTotalCount: 5, EngravingAppliedTotalCount: 3 };
 const repPsd = { ...psd, itemSaveDatas: (psd.itemSaveDatas || []).map(it => it.UniqueId === repItem.UniqueId ? repItem : it) };
 const repAdv = E.affixCandidates(repPsd, 201, 0, 23);
 eq(repAdv.usedByType.Decoration.length, 1, 'applied affix is detected as a replacement target');
+eq(repAdv.used.Engraving, 0, 'historical AppliedTotalCount does not count as a current engraving');
+eq(repAdv.open.Engraving, 1, 'removed engraving leaves a free slot again');
 eq(repAdv.usedList[0].stat, 'FireDamagePercent', 'replacement target exposes its current stat');
 ok(repAdv.replaceAll.length > 0 && repAdv.replaceAll.every(c => c.target && c.mode === 'replace'), 'replacement candidates carry the replaced affix');
 ok(repAdv.replaceAll.some(c => c.target.index === repAdv.usedList[0].index && Number.isFinite(c.dDps)), 'replacement rows compare against the current affix');

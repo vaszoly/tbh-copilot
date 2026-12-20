@@ -925,6 +925,20 @@ const UIX13 = {
  'ru-RU': { g_ehp_priority: "приоритет Жреца", g_cross_tip: "Сравнивает абсолютные DPS/EHP у текущего владельца (потеря при снятии) с абсолютным выигрышем здесь. В сравнениях EHP приоритет у Жреца." },
 };
 for (const l in UIX13) { UI[l] = Object.assign(UI[l] || {}, UIX13[l]); }
+const UIX14 = {
+ 'en-US': { af_no_target: "No applied {0} affix on this item. Switch to empty slots only to fill the free slot." },
+ 'pt-BR': { af_no_target: "Nenhum afixo {0} aplicado neste item. Troque para somente slots vazios para preencher o slot livre." },
+ 'es-ES': { af_no_target: "No hay ningún afijo {0} aplicado en este objeto. Cambia a solo huecos vacíos para rellenar el hueco libre." },
+ 'fr-FR': { af_no_target: "Aucun affixe {0} appliqué sur cet objet. Passe à emplacements vides pour remplir l'emplacement libre." },
+ 'de-DE': { af_no_target: "Kein angewendetes {0}-Affix auf diesem Item. Wechsle zu nur leere Slots, um den freien Slot zu füllen." },
+ 'ja-JP': { af_no_target: "このアイテムに適用済みの{0}アフィックスはありません。空きスロットのみに切り替えて空き枠を埋めてください。" },
+ 'ko-KR': { af_no_target: "이 아이템에 적용된 {0} 어픽스가 없습니다. 빈 슬롯만으로 전환해 빈 슬롯을 채우세요." },
+ 'zh-Hans': { af_no_target: "此物品没有已应用的{0}词缀。切换到“仅空槽位”来填充空槽。" },
+ 'zh-Hant': { af_no_target: "此物品沒有已套用的{0}詞綴。切換到「僅空欄位」來填入空欄。" },
+ 'ru-RU': { af_no_target: "На этом предмете нет применённого аффикса «{0}». Переключитесь на «только пустые слоты», чтобы заполнить свободный слот." },
+};
+for (const l in UIX14) { UI[l] = Object.assign(UI[l] || {}, UIX14[l]); }
+
 
 
 

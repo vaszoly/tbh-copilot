@@ -93,7 +93,7 @@ see [DATA_UPDATE.md](DATA_UPDATE.md).
 One engine drives both surfaces: `engine/engine.js` (UMD, runs in the browser and in Node) computes
 effective DPS/EHP, leveling, the calibrated farm optimizer, idle, the rune tree and planners, and the
 gear and enchant deltas. Every tab calls the same `recommend()`. The stat model follows the game's stat buckets and base-DPS formula from TBH Index's datamined calculator (including required per-mille scaling), and is checked against a real save,
-and a 178-assertion test suite validates it against a real save on every push.
+and a 180-assertion test suite validates it against a real save on every push.
 
 ```
 index.html            landing page
@@ -108,7 +108,7 @@ data/                 legacy wiki-build inputs (the app reads engine/gamedata.js
 There is deliberately no toolchain: edit a file, refresh the browser.
 
 ```bash
-node engine/test.cjs    # run the engine test suite (178 assertions vs a real save)
+node engine/test.cjs    # run the engine test suite (180 assertions vs a real save)
 node engine/update_from_tbhindex.cjs  # refresh the bundled game tables from tbhindex
 ```
 

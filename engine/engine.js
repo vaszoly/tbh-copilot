@@ -184,18 +184,7 @@
  const uniq = uniqueModIdForGear(key);
  if (uniq) for (const line of uniqueDirectLines(uniq)) out.push(line);
  if (!itemSave) return out;
- const MODS = ['FLAT', 'ADDITIVE', 'MULTIPLICATIVE'];
- for (const e of itemSave.EnchantData || []) {
- if (!e) continue;
- const stNum = Number(e.StatType), val = Number(e.Value);
- if (stNum > 0 && Number.isFinite(val)) {
- const st = DB.statTypes && DB.statTypes[String(stNum)];
- if (st) out.push([st, MODS[Number(e.ModType) || 0] || 'FLAT', val]);
- } else if (e.StatModKey) {
- const sm = DB.statMods[`${e.StatModKey}:${e.Tier}`];
- if (sm) out.push([sm.st, sm.mt, Number(e.Value) || 0]);
- }
- }
+ for (const a of activeEnchantEntries(itemSave)) out.push(a.line);
  return out;
  }
  function relicStatLines(psd) {
@@ -933,38 +922,63 @@
  if (AFFIX_ARMOR.has(idb.gt)) return 'Armor';
  return 'Accessory';
  }
+ function enchantEntryLine(e) {
+ if (!e) return null;
+ const stNum = Number(e.StatType), val = Number(e.Value);
+ if (stNum > 0 && Number.isFinite(val)) {
+ const st = DB.statTypes && DB.statTypes[String(stNum)];
+ if (st) return [st, ['FLAT', 'ADDITIVE', 'MULTIPLICATIVE'][Number(e.ModType) || 0] || 'FLAT', val];
+ } else if (e.StatModKey) {
+ const sm = DB.statMods[`${e.StatModKey}:${e.Tier}`];
+ if (sm) return [sm.st, sm.mt, Number(e.Value) || 0];
+ }
+ return null;
+ }
+ // Only the live affixes count.  EnchantData keeps historical rolls and the
+ // *AppliedTotalCount fields are lifetime counters, not current slot usage.
+ // EnchantCount[3] is the current per-type count; cap to the grade's slot
+ // budget and to the entries that still have a real stat.
+ function activeEnchantEntries(itemSave, idb, fxByKey) {
+ if (!itemSave) return [];
+ const eb = idb || DB.items[String(itemSave.ItemKey)]; if (!eb) return [];
+ const gs = DB.gradeSlots[eb.grade];
+ const budget = { Decoration: (gs && gs.deco) || 0, Engraving: (gs && gs.engr) || 0, Inscription: (gs && gs.inscr) || 0 };
+ let byKey = fxByKey;
+ if (!byKey) { byKey = {}; for (const m of materialFxList()) byKey[String(m.key)] = m; }
+ const ec = Array.isArray(itemSave.EnchantCount) ? itemSave.EnchantCount : null;
+ const idx = { Decoration: 0, Engraving: 1, Inscription: 2 };
+ const lim = {};
+ for (const t of AFFIX_TYPES) {
+ const b = budget[t] || 0;
+ const cur = ec ? Math.max(0, Number(ec[idx[t]]) || 0) : b;
+ lim[t] = Math.min(b, cur);
+ }
+ const used = { Decoration: 0, Engraving: 0, Inscription: 0 };
+ const out = [];
+ const ench = itemSave.EnchantData || [];
+ for (let ei = 0; ei < ench.length; ei++) {
+ const e = ench[ei]; if (!e || !e.MaterialKey) continue;
+ const m = byKey[String(e.MaterialKey)]; if (!m || !m.type || used[m.type] == null) continue;
+ const line = enchantEntryLine(e); if (!line) continue;
+ if (used[m.type] >= lim[m.type]) continue;
+ used[m.type]++;
+ out.push({ entry: e, line: line, type: m.type, material: m, index: ei });
+ }
+ return out;
+ }
  function itemAffixSlots(it, idb, fxByKey) {
  const gs = idb && DB.gradeSlots[idb.grade];
  const budget = { Decoration: (gs && gs.deco) || 0, Engraving: (gs && gs.engr) || 0, Inscription: (gs && gs.inscr) || 0 };
  const used = { Decoration: 0, Engraving: 0, Inscription: 0 };
  const usedByType = { Decoration: [], Engraving: [], Inscription: [] };
  const usedList = [];
- const MODS = ['FLAT', 'ADDITIVE', 'MULTIPLICATIVE'];
- const ench = it.EnchantData || [];
- for (let ei = 0; ei < ench.length; ei++) {
- const e = ench[ei]; if (!e || !e.MaterialKey) continue;
- const m = fxByKey[String(e.MaterialKey)]; if (!m || !m.type || used[m.type] == null) continue;
- used[m.type]++;
- const stNum = Number(e.StatType), val = Number(e.Value);
- let line = null;
- if (stNum > 0 && Number.isFinite(val)) {
- const st = DB.statTypes && DB.statTypes[String(stNum)];
- if (st) line = [st, MODS[Number(e.ModType) || 0] || 'FLAT', val];
- } else if (e.StatModKey) {
- const sm = DB.statMods[`${e.StatModKey}:${e.Tier}`];
- if (sm) line = [sm.st, sm.mt, Number(e.Value) || 0];
+ for (const a of activeEnchantEntries(it, idb, fxByKey)) {
+ used[a.type]++;
+ const e = a.entry;
+ const target = { index: a.index, type: a.type, stat: a.line[0], mod: a.line[1], value: a.line[2], tier: e.Tier,
+ materialKey: String(e.MaterialKey), materialName: a.material.name, materialNames: a.material.names || null, line: a.line };
+ usedByType[a.type].push(target); usedList.push(target);
  }
- if (line) {
- const target = { index: ei, type: m.type, stat: line[0], mod: line[1], value: line[2], tier: e.Tier,
- materialKey: String(e.MaterialKey), materialName: m.name, materialNames: m.names || null, line: line };
- usedByType[m.type].push(target); usedList.push(target);
- }
- }
- // Newer saves also persist explicit applied totals.  MaterialKey is the
- // authoritative source (tbhindex uses the same), but the counters rescue old
- // or UI-mutated rows that lost their MaterialKey.
- const fields = { Decoration: Number(it.DecorationAppliedTotalCount) || 0, Engraving: Number(it.EngravingAppliedTotalCount) || 0, Inscription: Number(it.InscriptionAppliedTotalCount) || 0 };
- for (const t of AFFIX_TYPES) if (fields[t] > used[t]) used[t] = fields[t];
  const open = {}; let total = 0;
  for (const t of AFFIX_TYPES) { open[t] = Math.max(0, budget[t] - used[t]); total += open[t]; }
  return { budget, used, usedByType, usedList, open, total, category: itemAffixCategory(idb) };

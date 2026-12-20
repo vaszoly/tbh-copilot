@@ -104,6 +104,9 @@ the historical wiki mirror, but prints a notice that the mirror stops at
   `StatType`/`ModType`/`Value`, and defense buckets use the same per-mille rules.
 - The hero sheet exposes the factor-by-factor auto DPS calculation and shows the
   estimated active-skill part separately.
+- Affix slot detection now uses the live `EnchantData` entries capped by the
+  current `EnchantCount`, and ignores lifetime `*AppliedTotalCount` counters.
+  Removed affixes no longer occupy slots or hide free slots.
 - The Gear list can sort by DPS or EHP. Cross-character verdicts compare absolute
   DPS/EHP losses vs gains instead of percentages; EHP comparisons give Priest
   priority.
@@ -136,7 +139,7 @@ the historical wiki mirror, but prints a notice that the mirror stops at
 
 ## Verification
 
-- `node engine/test.cjs` — 178 assertions, including version, item/gear counts,
+- `node engine/test.cjs` — 180 assertions, including version, item/gear counts,
   rune-tree connectivity, new-area rows, post-1.01 hero values, relic stat
   contribution, rolled gear inherents, applied affixes, material-level affix
   candidates/ownership, affix replacement targets, gear deltas with rolled item
