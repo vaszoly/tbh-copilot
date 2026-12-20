@@ -873,6 +873,20 @@ const UIX9 = {
  'ru-RU': { g_equipped_on: "надето на {0}", g_owner_impact: "{0} при снятии: DPS {1} · EHP {2}", g_here_impact: "здесь: DPS {0} · EHP {1}", g_verdict_here: "лучше здесь", g_verdict_owner: "лучше на {0}", g_verdict_mixed: "смешанно: DPS {0}, EHP {1}", g_verdict_same: "одинаково", g_cross_tip: "Сравнивает предельные DPS/EHP предмета у текущего владельца (потеря при снятии) с выигрышем здесь." },
 };
 for (const l in UIX9) { UI[l] = Object.assign(UI[l] || {}, UIX9[l]); }
+const UIX10 = {
+ 'en-US': { uq_title: "Unique effects", uq_tip: "Unique effect", uq_conditional: "conditional (not modeled)", uq_text: "not modeled", uq_unknown: "text missing" },
+ 'pt-BR': { uq_title: "Efeitos únicos", uq_tip: "Efeito único", uq_conditional: "condicional (não modelado)", uq_text: "não modelado", uq_unknown: "texto ausente" },
+ 'es-ES': { uq_title: "Efectos únicos", uq_tip: "Efecto único", uq_conditional: "condicional (no modelado)", uq_text: "no modelado", uq_unknown: "texto ausente" },
+ 'fr-FR': { uq_title: "Effets uniques", uq_tip: "Effet unique", uq_conditional: "conditionnel (non modélisé)", uq_text: "non modélisé", uq_unknown: "texte manquant" },
+ 'de-DE': { uq_title: "Einzigartige Effekte", uq_tip: "Einzigartiger Effekt", uq_conditional: "bedingt (nicht modelliert)", uq_text: "nicht modelliert", uq_unknown: "Text fehlt" },
+ 'ja-JP': { uq_title: "ユニーク効果", uq_tip: "ユニーク効果", uq_conditional: "条件付き（未モデル化）", uq_text: "未モデル化", uq_unknown: "テキストなし" },
+ 'ko-KR': { uq_title: "고유 효과", uq_tip: "고유 효과", uq_conditional: "조건부 (미모델링)", uq_text: "미모델링", uq_unknown: "텍스트 없음" },
+ 'zh-Hans': { uq_title: "独特效果", uq_tip: "独特效果", uq_conditional: "有条件（未建模）", uq_text: "未建模", uq_unknown: "缺少文本" },
+ 'zh-Hant': { uq_title: "獨特效果", uq_tip: "獨特效果", uq_conditional: "有條件（未建模）", uq_text: "未建模", uq_unknown: "缺少文字" },
+ 'ru-RU': { uq_title: "Уникальные эффекты", uq_tip: "Уникальный эффект", uq_conditional: "условный (не смоделирован)", uq_text: "не смоделирован", uq_unknown: "текст отсутствует" },
+};
+for (const l in UIX10) { UI[l] = Object.assign(UI[l] || {}, UIX10[l]); }
+
 
 
 

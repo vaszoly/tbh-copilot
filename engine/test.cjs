@@ -35,7 +35,7 @@ const byHero = Object.fromEntries(r.heroes.map(h => [h.heroKey, h]));
 console.log('-- power (POWER uses the corrected stage-dependent armor formula @ stage level 23) --');
 approx(byHero[201].power, 307, 10, 'Ranger 201 POWER');
 approx(byHero[401].power, 443, 10, 'Priest 401 POWER');
-approx(byHero[301].power, 319, 10, 'Sorcerer 301 POWER');
+approx(byHero[301].power, 354, 10, 'Sorcerer 301 POWER');
 approx(r.meta.partyDPS, 770, 10, 'party DPS');
 eq(r.meta.carryHero, 201, 'damage carry = Ranger 201');
 ok(r.meta.carryShare > 0.4, 'carry share > 40% (Ranger is the plurality carry; correct crit ends the old fake monopoly)');
@@ -79,7 +79,7 @@ const rTgt = r.runes.firstDpsPath.steps.find(x => x.key === r.runes.firstDpsPath
 ok(rTgt && /AttackDamage/.test(rTgt.st), 'DPS-path target is an attack-damage rune');
 
 console.log('\n-- gear --');
-eq(r.gear.swaps.length, 1, 'one worthwhile gear swap at this save state');
+eq(r.gear.swaps.length, 2, 'two worthwhile gear swaps at this save state');
 eq(r.gear.emptyJewelry.length, 12, 'empty jewelry slots (4/hero × 3)');
 const rangerWeapon = r.gear.slots.find(s => s.heroKey === 201 && s.slot === 0);
 ok(rangerWeapon && rangerWeapon.current && rangerWeapon.current.gearType === 'BOW', 'Ranger main weapon is a BOW');
@@ -211,6 +211,24 @@ ok(Math.abs(pdSame.dDps) < 1e-6, 'powerDelta re-equipping the same item is neutr
 const pdNoAffix = E.powerDelta(affixHero, pdPsd, pdSlot, pdItem.ItemKey);
 ok(pdNoAffix.dDps < -1, 'powerDelta removes the old item affixes when replacing it');
 ok((E.itemStatLines(pdItem, pdItem.ItemKey).some(x => x[0] === 'AttackDamage' && x[2] === 500)), 'itemStatLines carries the rolled affix package');
+
+console.log('\n-- unique stats --');
+ok(/Meteor Strike.*30%/.test(E.uniqueModText('30031')), 'unique effect text resolves for Eternal Staff Meteor cooldown');
+ok(E.itemStatLines({ ItemKey: 517193 }, '517193').some(x => x[0] === 'MaxHp' && x[1] === 'FLAT' && x[2] === 1000), 'direct unique Max HP is part of the item stat package');
+
+const hpUid = 'unique-hp-test';
+const hpPsd = { ...psd, itemSaveDatas: [...(psd.itemSaveDatas || []), { UniqueId: hpUid, ItemKey: 517193 }], heroSaveDatas: psd.heroSaveDatas.map(h => h.heroKey === 201 ? { ...h, equippedItemIds: h.equippedItemIds.map((u, i) => i === 3 ? hpUid : u) } : h) };
+const hpBefore = E.heroStats(E.heroSaveMap(psd)[201], psd, undefined, 23).stats;
+const hpAfter = E.heroStats(E.heroSaveMap(hpPsd)[201], hpPsd, undefined, 23).stats;
+ok(hpAfter.MaxHp >= hpBefore.MaxHp + 1000, 'unique Max HP raises hero MaxHp and therefore EHP');
+const meteorHero = { ...E.heroSaveMap(psd)[301], equippedSKillKey: [30001, 30201, 30301, 30601] };
+const meteorItem = { ItemKey: 325193 };
+const meteorWith = E.powerDelta(meteorHero, psd, 0, 325193, undefined, undefined, meteorItem);
+const savedUniq = E.DB.gear['325193'].uniq;
+E.DB.gear['325193'].uniq = 0;
+const meteorWithout = E.powerDelta(meteorHero, psd, 0, 325193, undefined, undefined, meteorItem);
+E.DB.gear['325193'].uniq = savedUniq;
+ok(meteorWith.dDps > meteorWithout.dDps + 1, 'Meteor cooldown reduction unique increases the DPS of the equipped skill');
 
 const advice = E.affixAdvice(psd, 23);
 eq(advice.totalOpen, r.enchant.totalOpen, 'affix plan agrees with the enchant-slot count');

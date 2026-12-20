@@ -5,6 +5,17 @@
  const DB = (typeof g.TBH_DB !== 'undefined') ? g.TBH_DB
  : (typeof require !== 'undefined') ? require('./gamedata.js') : null;
  if (!DB) throw new Error('TBH_DB not loaded (include engine/gamedata.js before engine.js)');
+ // Unique item effects. Text and the parsed effect table come from tbhindex's
+ // game-data-uniquemods + build calculator.  Direct stat uniques are folded into
+ // itemStatLines; skill effects are consumed by skillDpsEst.
+ const UQ = (typeof g.TBH_UNIQUE_DATA !== 'undefined') ? g.TBH_UNIQUE_DATA
+ : (typeof require === 'function') ? (() => { try { return require('./uniquemods.js'); } catch (e) { return null; } })() : null;
+ if (UQ) {
+ DB.uniqueMods = UQ.mods || {};
+ DB.uniqueModI18n = UQ.i18n || {};
+ DB.uniqueEffects = UQ.effects || {};
+ DB.uniqueDirect = UQ.direct || {};
+ }
 
  const PARAMS = {
  // From the decompiled binary via wiki/mechanics (HIGH confidence):
@@ -71,6 +82,55 @@
  if (DB.items[b] || DB.gear[b] || DB.relics && DB.relics[b] || DB.reliquaries && DB.reliquaries[b]) return b;
  return n;
  }
+ function uniqueModIdForGear(gearKey) {
+ const gr = DB.gear[baseItemKey(gearKey)];
+ return gr && gr.uniq ? String(gr.uniq) : null;
+ }
+ function uniqueDirectLines(modId) {
+ return (DB.uniqueDirect && DB.uniqueDirect[String(modId)]) || [];
+ }
+ function uniqueModText(modId, locale) {
+ if (modId == null) return '';
+ const id = String(modId);
+ const l = locale || (typeof g.LOC === 'string' ? g.LOC : 'en-US');
+ const byLoc = DB.uniqueModI18n || {};
+ return (byLoc[l] && byLoc[l][id]) || (DB.uniqueMods || {})[id] || '';
+ }
+ function uniqueModCoverage(modId) {
+ const id = String(modId);
+ if (uniqueDirectLines(id).length) return 'modeled';
+ const fx = DB.uniqueEffects && DB.uniqueEffects[id];
+ if (!fx) return (DB.uniqueMods && DB.uniqueMods[id]) ? 'text' : 'unknown';
+ if (fx.when) return 'conditional';
+ return Object.keys(fx).length ? 'modeled' : 'text';
+ }
+ function uniqueModsForLoadout(heroSave, psd, replacement) {
+ const ism = itemSaveMap(psd), out = [];
+ const eq = heroSave.equippedItemIds || [];
+ const rslot = replacement ? Number(replacement.slot) : -1;
+ for (let slot = 0; slot < eq.length; slot++) {
+ let it = null;
+ if (slot === rslot) {
+ it = replacement.itemSave || (replacement.itemKey != null ? { ItemKey: replacement.itemKey } : null);
+ } else {
+ const uid = eq[slot]; if (uid) it = ism[uid] || null;
+ }
+ if (!it) continue;
+ const id = uniqueModIdForGear(it.ItemKey);
+ if (!id) continue;
+ out.push({ id: id, slot: slot, itemKey: it.ItemKey, coverage: uniqueModCoverage(id) });
+ }
+ return out;
+ }
+ function uniqueEffectsForLoadout(heroSave, psd, replacement) {
+ const out = [];
+ for (const m of uniqueModsForLoadout(heroSave, psd, replacement)) {
+ const fx = DB.uniqueEffects && DB.uniqueEffects[m.id];
+ if (!fx || !Object.keys(fx).length) continue;
+ out.push(Object.assign({ id: m.id, slot: m.slot, itemKey: m.itemKey }, fx));
+ }
+ return out;
+ }
  function gearStatLines(gearKey, itemSave) {
  const key = baseItemKey(gearKey);
  const gr = DB.gear[key]; if (!gr) return [];
@@ -105,6 +165,8 @@
  function itemStatLines(itemSave, gearKey) {
  const key = gearKey || (itemSave && itemSave.ItemKey);
  const out = gearStatLines(key, itemSave);
+ const uniq = uniqueModIdForGear(key);
+ if (uniq) for (const line of uniqueDirectLines(uniq)) out.push(line);
  if (!itemSave) return out;
  const MODS = ['FLAT', 'ADDITIVE', 'MULTIPLICATIVE'];
  for (const e of itemSave.EnchantData || []) {
@@ -235,14 +297,25 @@
  501: { delivery: 'Projectile', element: 'Physical' },
  601: { delivery: 'Melee', element: 'Physical' },
  };
- const basicAttackOf = heroKey => {
- const b = BASIC_ATTACK[Number(heroKey)];
- if (b) return b;
+ const basicAttackOf = (heroKey, uniqueEffects) => {
+ const base = BASIC_ATTACK[Number(heroKey)];
+ let b;
+ if (base) b = { delivery: base.delivery, element: base.element };
+ else {
  const bk = (DB.heroes[String(heroKey)] || {}).skillKey;
  const bs = bk && DB.skills[String(bk)];
- return { delivery: deliveryOf(heroKey), element: (bs && (bs.dmgType || bs.DamageType)) || 'Physical' };
+ b = { delivery: deliveryOf(heroKey), element: (bs && (bs.dmgType || bs.DamageType)) || 'Physical' };
+ }
+ // Unique mods can change a basic attack's element (e.g. Slayer 60003).
+ const bsk = (DB.heroes[String(heroKey)] || {}).skillKey;
+ for (const e of uniqueEffects || []) if (e.skillKey === bsk && e.element) b.element = e.element;
+ return b;
  };
  const autoElementOf = heroKey => basicAttackOf(heroKey).element;
+ function uniqueProcTotal(fx) {
+ let p = 0; for (const e of fx || []) if (e.procPerAttack) p += e.procPerAttack;
+ return Math.min(1, p);
+ }
 
  // Matches tbhindex's basic-attack DPS:
  //   AD * attacks/sec * (1 + cc*(critMult-1)) * (1 + elementPct) * (1 + deliveryPct)
@@ -276,57 +349,116 @@
  const power = (s, sl, dmg, delivery) => Math.sqrt(Math.max(0, dpsOf(s, delivery)) * Math.max(0, ehp(s, sl, dmg)));
 
  const DELIVERY_STR = { Melee: 'Melee', Projectile: 'Projectile', AOE: 'AOE', Summon: 'Summon' };
- function skillLevelOf(heroSave, psd, skillKey) {
- let lvl = 1; const alloc = {}; for (const a of psd.attributeSaveDatas || []) alloc[a.Key] = a.Level;
- for (const [ak, node] of Object.entries(DB.attributes)) if (node.hero === heroSave.heroKey && node.atype === 'ACTIVESKILL' && node.val === skillKey) lvl += alloc[ak] || 0;
- return lvl;
+ // Base hit/projectile counts from tbhindex's skill tables.  Unique effects
+ // add to these ("consecutive attack count +1", "projectile count +1").
+ const SKILL_BASE_HITS = { 20101: 3, 10301: 2 };
+ const SKILL_BASE_PROJECTILES = { 20201: 3 };
+ const SKILL_NO_MULTISTRIKE = new Set([10401, 10501, 30401, 40301, 40401, 50501, 60301]);
+ const SKILL_SUMMON = new Set([30401, 50501]);
+ function skillDmgMult(s, delivery, element) {
+ let m = 1;
+ for (const token of String(delivery || '').split(/\s+/)) {
+ const k = INC_KEY[token]; if (k) m *= Math.max(0, 1 + (s[k] || 0) / PARAMS.PERCENT_DIVISOR);
  }
- function skillDpsEst(heroSave, psd, stats) {
- const AD = stats.AttackDamage || 0, defD = deliveryOf(heroSave.heroKey);
- const cc = critChance(stats), critF = 1 - cc + cc * critMult(stats), cdr = (stats.CooldownReduction || 0) / PARAMS.PERCENT_DIVISOR;
+ return (1 + (s[ELEM_KEY[element] || 'PhysicalDamagePercent'] || 0) / PARAMS.PERCENT_DIVISOR) * m;
+ }
+ function skillLevelOf(heroSave, psd, skillKey, addAll) {
+ let lvl = 1 + Math.max(0, Math.floor(addAll || 0)); const alloc = {}; for (const a of psd.attributeSaveDatas || []) alloc[a.Key] = a.Level;
+ for (const [ak, node] of Object.entries(DB.attributes)) if (node.hero === heroSave.heroKey && node.atype === 'ACTIVESKILL' && node.val === skillKey) lvl += alloc[ak] || 0;
+ return Math.max(1, Math.min(10, lvl));
+ }
+ function skillDpsEst(heroSave, psd, stats, uniqueEffects) {
+ const fx = uniqueEffects || uniqueEffectsForLoadout(heroSave, psd);
+ const AD = stats.AttackDamage || 0;
+ const cc = critChance(stats), critF = 1 - cc + cc * critMult(stats);
+ const as = atkPerSec(stats);
+ const cdrBase = Math.min(0.75, (stats.CooldownReduction || 0) / PARAMS.PERCENT_DIVISOR);
+ const equipped = new Set();
+ for (const sk of heroSave.equippedSKillKey || []) if (sk > 0) equipped.add(Number(sk));
+ const proc = {};
+ for (const e of fx) if (e.procPerAttack && e.skillKey != null) proc[e.skillKey] = (proc[e.skillKey] || 0) + e.procPerAttack;
+ const keys = new Set(equipped);
+ for (const k of Object.keys(proc)) keys.add(Number(k));
  let total = 0;
- for (const sk of heroSave.equippedSKillKey || []) {
- if (sk <= 0) continue; const s = DB.skills[String(sk)];
- if (!s || s.slot !== 'SKILL' || s.act !== 'COOLDOWN' || !(s.cd > 0)) continue;
+ for (const sk of keys) {
+ const s = DB.skills[String(sk)];
+ if (!s || s.slot !== 'SKILL' || !(s.cd > 0)) continue;
  const lvls = DB.skillLevels[String(s.lvlKey)]; if (!lvls) continue;
- const lvl = skillLevelOf(heroSave, psd, sk);
+ let cdrPct = 0, cdFlat = 0, cdPerCrit = 0, hits = 0, projectiles = 0, atkLess = 0, atkMult = 1, dmgX = 1, element = null, summonRate = 0, summonCap = 0;
+ for (const e of fx) {
+ if (e.when) continue;
+ if (e.skillKey !== undefined && e.skillKey !== sk) continue;
+ if (e.cdrPct) cdrPct += e.cdrPct;
+ if (e.cdFlat) cdFlat += e.cdFlat;
+ if (e.cdPerCrit) cdPerCrit += e.cdPerCrit;
+ if (e.hits) hits += e.hits;
+ if (e.projectiles) projectiles += e.projectiles;
+ if (e.atkCountLess) atkLess += e.atkCountLess;
+ if (e.atkCountMult != null) atkMult *= e.atkCountMult;
+ if (e.dmgMult != null) dmgX *= e.dmgMult;
+ if (e.element) element = e.element;
+ if (e.summonRate) summonRate += e.summonRate;
+ if (e.summonCap) summonCap += e.summonCap;
+ }
+ const lvl = skillLevelOf(heroSave, psd, sk, stats.AddAllSkillLevel);
  const val = lvls[String(lvl)] || lvls[String(Object.keys(lvls).length)] || 0;
- const del = (s.delivery && DELIVERY_STR[String(s.delivery).split(',')[0].trim()]) || defD;
- total += ((val / 1000) * AD * critF * dmgMult(stats, del, s.dmgType || s.DamageType)) / (s.cd / Math.max(0.1, 1 - cdr));
+ const elem = element || s.dmgType || s.DamageType || 'Physical';
+ const delivery = s.delivery || deliveryOf(heroSave.heroKey);
+ const takesMulti = !SKILL_NO_MULTISTRIKE.has(Number(sk));
+ const hitCount = (SKILL_BASE_HITS[sk] || 1) + hits + (takesMulti ? Math.max(0, stats.Multistrike || 0) : 0);
+ const projCount = (SKILL_BASE_PROJECTILES[sk] || 1) + projectiles + (takesMulti && /\bProjectile\b/.test(String(delivery)) ? Math.max(0, stats.ProjectileCount || 0) : 0);
+ let perCast = (val / 1000) * AD * critF * skillDmgMult(stats, delivery, elem) * dmgX * hitCount * projCount;
+ if (SKILL_SUMMON.has(Number(sk))) perCast *= (1 + summonRate) * (1 + summonCap);
+ if (equipped.has(Number(sk)) && s.act === 'COOLDOWN') {
+ const effCd = Math.max(0.1, s.cd * (1 - Math.min(1, cdrPct)) * (1 - cdrBase) - cdFlat);
+ total += perCast * (1 + as * cc * cdPerCrit) / effCd;
+ }
+ const pr = proc[sk] || 0;
+ if (pr > 0) total += perCast * as * pr;
  }
  return total;
  }
 
- function autoBreakdown(s, b) {
+ function autoBreakdown(s, b, procMult) {
  const cc = critChance(s), cm = critMult(s), critF = 1 - cc + cc * cm;
  const elemKey = ELEM_KEY[b.element] || 'PhysicalDamagePercent';
  const delKey = INC_KEY[b.delivery] || 'IncreaseMeleeDamage';
+ const pm = procMult == null ? 1 : Math.max(0, 1 - procMult);
  return {
  attackDamage: s.AttackDamage || 0, attacksPerSecond: atkPerSec(s),
  critChance: cc, critDamage: cm, critFactor: critF,
  element: b.element, elementStat: elemKey, elementPercent: s[elemKey] || 0,
  delivery: b.delivery, deliveryStat: delKey, deliveryPercent: s[delKey] || 0,
- multiplier: dmgMult(s, b.delivery, b.element), total: dpsOf(s, b.delivery, b.element),
+ multiplier: dmgMult(s, b.delivery, b.element), replacement: pm,
+ total: dpsOf(s, b.delivery, b.element) * pm,
  };
  }
- function effDpsOf(heroSave, psd, s) { const b = basicAttackOf(heroSave.heroKey); return dpsOf(s, b.delivery, b.element) + skillDpsEst(heroSave, psd, s) * (PARAMS.SKILL_SCALE || 1); }
- function effPower(heroSave, psd, s, sl, dmg) { return Math.sqrt(Math.max(0, effDpsOf(heroSave, psd, s)) * Math.max(0, ehp(s, sl, dmg))); }
+ function effDpsOf(heroSave, psd, s, uniqueEffects) {
+ const fx = uniqueEffects || uniqueEffectsForLoadout(heroSave, psd);
+ const b = basicAttackOf(heroSave.heroKey, fx);
+ return dpsOf(s, b.delivery, b.element) * (1 - uniqueProcTotal(fx)) + skillDpsEst(heroSave, psd, s, fx) * (PARAMS.SKILL_SCALE || 1);
+ }
+ function effPower(heroSave, psd, s, sl, dmg, uniqueEffects) { return Math.sqrt(Math.max(0, effDpsOf(heroSave, psd, s, uniqueEffects)) * Math.max(0, ehp(s, sl, dmg))); }
 
  function heroStats(heroSave, psd, runeStats, stageLevel) {
  stageLevel = stageLevel || refStageLevel(psd);
- const dmg = refDamage(psd), b = basicAttackOf(heroSave.heroKey);
+ const dmg = refDamage(psd);
+ const uniqueMods = uniqueModsForLoadout(heroSave, psd);
+ const fx = uniqueEffectsForLoadout(heroSave, psd);
+ const b = basicAttackOf(heroSave.heroKey, fx);
  const c = collect(heroSave, psd, runeStats || runeContrib(psd));
  const s = aggregate(c);
  const delivered = deliveryOf(heroSave.heroKey);
 
- const autoDps = dpsOf(s, b.delivery, b.element);
- const skillDps = skillDpsEst(heroSave, psd, s) * (PARAMS.SKILL_SCALE || 1);
+ const proc = uniqueProcTotal(fx);
+ const autoDps = dpsOf(s, b.delivery, b.element) * (1 - proc);
+ const skillDps = skillDpsEst(heroSave, psd, s, fx) * (PARAMS.SKILL_SCALE || 1);
  const effDps = autoDps + skillDps;
  const eHp = ehp(s, stageLevel, dmg);
  return { heroKey: heroSave.heroKey, cls: (DB.heroes[heroSave.heroKey]||{}).cls, level: heroSave.HeroLevel,
  stats: s, dps: effDps, autoDps, skillDpsEst: skillDps,
  ehp: eHp, power: Math.sqrt(Math.max(0, effDps) * Math.max(0, eHp)),
- delivery: b.delivery, skillDelivery: delivered, auto: autoBreakdown(s, b), contrib: c, stageLevel };
+ delivery: b.delivery, skillDelivery: delivered, auto: autoBreakdown(s, b, proc), uniqueEffects: fx, uniqueMods: uniqueMods, contrib: c, stageLevel };
  }
 
  function powerDelta(heroSave, psd, slot, newGearKey, runeStats, stageLevel, newItem) {
@@ -344,7 +476,8 @@
  if (oldKey) for (const [st, mt, v] of itemStatLines(oldItem, oldKey)) rm(st, mt, v);
  if (newGearKey) for (const [st, mt, v] of itemStatLines(newItem, newGearKey)) { (c[st] = c[st]||{})[mt] = (c[st][mt]||[]); c[st][mt].push(v); }
  const s2 = aggregate(c);
- const next = { dps: effDpsOf(heroSave, psd, s2), ehp: ehp(s2, stageLevel, dmg), power: effPower(heroSave, psd, s2, stageLevel, dmg) };
+ const nextFx = uniqueEffectsForLoadout(heroSave, psd, { slot: slot, itemSave: newItem || null, itemKey: newGearKey || null });
+ const next = { dps: effDpsOf(heroSave, psd, s2, nextFx), ehp: ehp(s2, stageLevel, dmg), power: effPower(heroSave, psd, s2, stageLevel, dmg, nextFx) };
  return { base: { dps: base.dps, ehp: base.ehp, power: base.power },
  next, dPower: next.power - base.power, dDps: next.dps - base.dps, dEhp: next.ehp - base.ehp,
  dPowerPct: base.power ? (next.power - base.power) / base.power * 100 : null,
@@ -1365,7 +1498,7 @@
  bestFarm, idleInfo, levelInfo, survival, stageDanger, partyComp, enchantAdvisor, affixAdvice, affixCandidates, ownedMaterialCounts, apAdvisor,
  xpForecast, petAdvisor, alchemyValue, gearProgression, runeROI, goldPlan, goalPlan, synthesisPlan, forecast,
  collect, aggregate, dps, ehp, power, mitigation,
- runeContrib, itemStatLines, relicStatLines, gold, party, heroSaveMap, gearStatLines, expToNext, partyExp, totalClears, stageClearCount, playerLogClearTimes, unlockedPlagueKeys, plagueInfo, cumXP, ticksToUnix, stageUnlocked,
+ runeContrib, itemStatLines, uniqueModIdForGear, uniqueModText, uniqueModCoverage, uniqueModsForLoadout, uniqueEffectsForLoadout, relicStatLines, gold, party, heroSaveMap, gearStatLines, expToNext, partyExp, totalClears, stageClearCount, playerLogClearTimes, unlockedPlagueKeys, plagueInfo, cumXP, ticksToUnix, stageUnlocked,
  bestParkStage, refStageLevel, refDamage, projectLevel, fitFactor,
  bandOfLevel, dropBands, dropStages, favFarm, chestInfo, chestPlan, inventory, storageGrid,
  OFFLINE_RUNES: { gold: OFFLINE_GOLD_RUNES, exp: OFFLINE_EXP_RUNES, unlock: OFFLINE_UNLOCK_RUNE } };

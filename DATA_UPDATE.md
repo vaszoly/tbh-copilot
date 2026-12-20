@@ -54,8 +54,8 @@ mirrored on [tbhindex's patch-notes page](https://tbhindex.com/wiki/patch-notes)
 - Current hero base stats and passive-skill values (the 1.01 balance pass).
 - Saved gear **InherentStats** now override the illustrative template stats on
   the new random-inherent items. Equipped Relic and Reliquary base stats are
-  applied party-wide in DPS/EHP; conditional resonance and unique-modifier
-  behaviour is still outside the model.
+  applied party-wide in DPS/EHP; conditional resonance is still outside the
+  model. Item unique modifiers are handled by the post-1.04 corrections below.
 - Market gating updated: the temporary top-three-grade restriction from
   1.00.20 was **removed** in 1.01.00, and is no longer applied in the Sell,
   Gear and Cube advisors.
@@ -76,8 +76,10 @@ PNG artwork and all existing data fallbacks are retained.
 The refresh updates every table the current UI consumes. It does **not** add
 new screens or a save model for the new social systems. Guild bonuses, Plaza/Camp
 chat, outfits and Steam friends remain outside the co-pilot's feature set.
-Relic stats are now applied, but conditional resonance bonuses and unique
-modifier effects are not simulated yet. The new area, chest, item and drop data
+Relic stats are now applied, and unique direct stats plus the parsed skill
+cooldown/hit/projectile/damage/element/proc effects are simulated. Conditional
+resonance, ailment/utility unique effects and the remaining text-only uniques
+are still outside the estimate (and are marked in the UI). The new area, chest, item and drop data
 is bundled because the existing selectors and planners use those tables. The
 base linear farm optimizer continues to rank the 120 normal stages, as before;
 the new area types are available in the data bundle but are not silently mixed
@@ -102,6 +104,12 @@ the historical wiki mirror, but prints a notice that the mirror stops at
   `StatType`/`ModType`/`Value`, and defense buckets use the same per-mille rules.
 - The hero sheet exposes the factor-by-factor auto DPS calculation and shows the
   estimated active-skill part separately.
+- Item unique stats are now read from tbhindex's unique-mods catalogue and its
+  parsed effect table. Direct uniques (Max HP, cooldown reduction, max resist,
+  elemental dodge, all-skill levels) are folded into the item stat package;
+  cooldown/hit/projectile/damage/element/proc skill effects are applied to the
+  DPS estimate. Unique text is shown on gear/Affix/hero views. Conditional,
+  ailment and utility uniques are displayed but marked not modeled.
 - Records no longer derive clear times from save deltas — those are averages
   and produced false PBs. The only exact source is the game's Player.log
   (`[Combat] Cleared Stage ... (Ns)`); the Records tab imports/watches it, and
@@ -120,12 +128,12 @@ the historical wiki mirror, but prints a notice that the mirror stops at
 
 ## Verification
 
-- `node engine/test.cjs` — 170 assertions, including version, item/gear counts,
+- `node engine/test.cjs` — 174 assertions, including version, item/gear counts,
   rune-tree connectivity, new-area rows, post-1.01 hero values, relic stat
   contribution, rolled gear inherents, applied affixes, material-level affix
-  candidates/ownership, gear deltas with rolled item affixes, per-stage
-  StageClear counters, Player.log clear-time parsing, Plaguelands unlock/drop
-  rows and hidden stage boxes.
+  candidates/ownership, gear deltas with rolled item affixes, unique-modifier
+  DPS/stat contribution, per-stage StageClear counters, Player.log clear-time
+  parsing, Plaguelands unlock/drop rows and hidden stage boxes.
 - `node engine/smoke.cjs` — dashboard script parse, tab wiring, i18n coverage
   and the cache-buster guard.
 

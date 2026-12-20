@@ -36,12 +36,12 @@ nothing ever leaves your machine.
 | Area | What it does |
 |---|---|
 | **Coach & timeline** | A single "do this now" card distilling the best next action, plus a timeline of what lands when: each hero's next level, the offline-reward cap, the gold target for your next planned purchase. |
-| **Party roster** | Game sprites, DPS share, EHP, level and XP/ETA, unspent ability points, equipped gear. Click a hero for a full stat sheet that breaks every stat down by source, including rolled gear inherents, applied decoration/engraving/inscription rolls and equipped relic/reliquary bonuses. The DPS card can show exactly which attack damage, attack speed, crit and damage multipliers produced the number. |
+| **Party roster** | Game sprites, DPS share, EHP, level and XP/ETA, unspent ability points, equipped gear. Click a hero for a full stat sheet that breaks every stat down by source, including rolled gear inherents, applied decoration/engraving/inscription rolls, equipped relic/reliquary bonuses and item unique effects. The DPS card can show exactly which attack damage, attack speed, crit and damage multipliers produced the number. |
 | **Farm optimizer** | The wiki Farming Optimizer idea, automated. It calibrates your real clear rate from your measured gold/sec and ranks every cleared stage by gold/hour and exp/hour, including unlocked Plaguelands. It has a sortable table (clear time, EXP/HP and Gold/HP density), level/gold projections at 1/3/5/8 h, and an **item farming** target selector for gear drops. It sends you to the dense, fast stage instead of an unclearable floor. |
 | **Records** | Exact clear times imported from the game's **Player.log** (the `[Combat] Cleared Stage ... (Ns)` lines), plus manual entries, shown next to the meta benchmark from the build videos. The game does not persist its Records tab in the save, so the log/manual path is the accurate one. |
 | **Idle / return timer** | Offline reward curve, the optimal time to come back (the 8 h cap), and what to park on first. |
 | **Interactive rune tree** | All 262 nodes laid out and colored by category. Pick a category (EXP, Combat, Gold, Items, Chest, Inventory, Offline, Utility) and the tree highlights that branch and lists the three cheapest buyable nodes. Almost-free runes are called out. A searchable **list view** shows every rune with level, next effect and cost as a fallback. |
-| **Gear comparator** | For any slot, the DPS / EHP delta of every item: the ones in your bag, the ones equipped on other characters, and the ones you don't have yet (capped to gear you can realistically farm), with live Steam Market prices, listing links, and **where each item drops**. Equipped-elsewhere items are tagged with their owner and cross-referenced: the card shows how much DPS/EHP that character would lose if it were removed versus the gain here, with a better-here / better-on-owner / mixed verdict. Every gear delta uses the complete item — base, rolled inherents and its existing decoration/engraving/inscription affixes — and removes the replaced item's affixes. Slot icons carry their slot names. An **owned only** filter cuts the list to what you actually have. ★ an item and the Farm tab gains a wishlist view that ranks stages by where your favorites actually drop. Gear-progression now compares against the highest reachable gear drop band, not the stage level. |
+| **Gear comparator** | For any slot, the DPS / EHP delta of every item: the ones in your bag, the ones equipped on other characters, and the ones you don't have yet (capped to gear you can realistically farm), with live Steam Market prices, listing links, and **where each item drops**. Equipped-elsewhere items are tagged with their owner and cross-referenced: the card shows how much DPS/EHP that character would lose if it were removed versus the gain here, with a better-here / better-on-owner / mixed verdict. Every gear delta uses the complete item — base, rolled inherents, its existing decoration/engraving/inscription affixes and its unique effect — and removes the replaced item's affixes and unique effect. Unique effects are also shown in the gear cards, the Affix tab and the hero sheet; conditional/utility uniques that the model cannot evaluate are marked instead of silently ignored. Slot icons carry their slot names. An **owned only** filter cuts the list to what you actually have. ★ an item and the Farm tab gains a wishlist view that ranks stages by where your favorites actually drop. Gear-progression now compares against the highest reachable gear drop band, not the stage level. |
 | **Affix advisor** | Its own **Affixes** tab with the same hero/slot navigation as Gear. For every open Decoration/Engraving/Inscription slot it ranks actual materials by DPS or EHP, shows the roll range, marks inventory counts, and highlights both the best overall material and the best one you own. |
 | **Stash & items** | Search and filter every owned instance by type/location/grade. Relics and Reliquaries resolve with their real names and art; opened stage boxes are not presented as inventory. |
 | **Shop / build planner** | Pick the effects you want (Decorations, Engravings, Inscriptions), see which materials grant them, and build a cart with live Steam Market prices — then open every listing with one click. |
@@ -93,7 +93,7 @@ see [DATA_UPDATE.md](DATA_UPDATE.md).
 One engine drives both surfaces: `engine/engine.js` (UMD, runs in the browser and in Node) computes
 effective DPS/EHP, leveling, the calibrated farm optimizer, idle, the rune tree and planners, and the
 gear and enchant deltas. Every tab calls the same `recommend()`. The stat model follows the game's stat buckets and base-DPS formula from TBH Index's datamined calculator (including required per-mille scaling), and is checked against a real save,
-and a 170-assertion test suite validates it against a real save on every push.
+and a 174-assertion test suite validates it against a real save on every push.
 
 ```
 index.html            landing page
@@ -108,7 +108,7 @@ data/                 legacy wiki-build inputs (the app reads engine/gamedata.js
 There is deliberately no toolchain: edit a file, refresh the browser.
 
 ```bash
-node engine/test.cjs    # run the engine test suite (170 assertions vs a real save)
+node engine/test.cjs    # run the engine test suite (174 assertions vs a real save)
 node engine/update_from_tbhindex.cjs  # refresh the bundled game tables from tbhindex
 ```
 
