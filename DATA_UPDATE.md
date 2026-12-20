@@ -104,6 +104,10 @@ the historical wiki mirror, but prints a notice that the mirror stops at
   `StatType`/`ModType`/`Value`, and defense buckets use the same per-mille rules.
 - The hero sheet exposes the factor-by-factor auto DPS calculation and shows the
   estimated active-skill part separately.
+- The Affixes tab gained **empty slots only** and **replacing slots** views. The
+  replacing view exposes every applied affix as a target, removes the selected
+  old affix from the calculation, and ranks materials against it with the same
+  DPS/EHP, type and owned filters.
 - Item unique stats are now read from tbhindex's unique-mods catalogue and its
   parsed effect table. Direct uniques (Max HP, cooldown reduction, max resist,
   elemental dodge, all-skill levels) are folded into the item stat package;
@@ -129,12 +133,13 @@ the historical wiki mirror, but prints a notice that the mirror stops at
 
 ## Verification
 
-- `node engine/test.cjs` — 174 assertions, including version, item/gear counts,
+- `node engine/test.cjs` — 178 assertions, including version, item/gear counts,
   rune-tree connectivity, new-area rows, post-1.01 hero values, relic stat
   contribution, rolled gear inherents, applied affixes, material-level affix
-  candidates/ownership, gear deltas with rolled item affixes, unique-modifier
-  DPS/stat contribution, per-stage StageClear counters, Player.log clear-time
-  parsing, Plaguelands unlock/drop rows and hidden stage boxes.
+  candidates/ownership, affix replacement targets, gear deltas with rolled item
+  affixes, unique-modifier DPS/stat contribution, per-stage StageClear counters,
+  Player.log clear-time parsing, Plaguelands unlock/drop rows and hidden stage
+  boxes.
 - `node engine/smoke.cjs` — dashboard script parse, tab wiring, i18n coverage
   and the cache-buster guard.
 

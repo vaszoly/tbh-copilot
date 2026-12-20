@@ -917,6 +917,13 @@
  const AFFIX_WEAPON = new Set(['SWORD','SHIELD','BOW','ARROW','STAFF','ORB','SCEPTER','TOME','CROSSBOW','BOLT','AXE','HATCHET']);
  const AFFIX_ARMOR = new Set(['HELMET','ARMOR','GLOVES','BOOTS']);
  const AFFIX_TYPES = ['Decoration','Engraving','Inscription'];
+ const AFFIX_RAW_PCT = new Set(['FireResistance', 'ColdResistance', 'LightningResistance', 'ChaosResistance', 'AllElementalResistance',
+ 'MaxFireResistance', 'MaxColdResistance', 'MaxLightningResistance', 'MaxChaosResistance']);
+ function affixRawValue(stat, parsed) {
+ if (!parsed) return 0;
+ if (!parsed.pct) return parsed.avg;
+ return AFFIX_RAW_PCT.has(stat) ? parsed.avg : parsed.avg * 10;
+ }
  function affixStatKey(name) {
  return name === 'Critical Chance Multiplier' ? 'CriticalChance' : String(name).replace(/\bHP\b/g, 'Hp').replace(/\s+/g, '');
  }
@@ -930,9 +937,28 @@
  const gs = idb && DB.gradeSlots[idb.grade];
  const budget = { Decoration: (gs && gs.deco) || 0, Engraving: (gs && gs.engr) || 0, Inscription: (gs && gs.inscr) || 0 };
  const used = { Decoration: 0, Engraving: 0, Inscription: 0 };
- for (const e of it.EnchantData || []) {
- if (!e || !e.MaterialKey) continue;
- const m = fxByKey[String(e.MaterialKey)]; if (m && m.type && used[m.type] != null) used[m.type]++;
+ const usedByType = { Decoration: [], Engraving: [], Inscription: [] };
+ const usedList = [];
+ const MODS = ['FLAT', 'ADDITIVE', 'MULTIPLICATIVE'];
+ const ench = it.EnchantData || [];
+ for (let ei = 0; ei < ench.length; ei++) {
+ const e = ench[ei]; if (!e || !e.MaterialKey) continue;
+ const m = fxByKey[String(e.MaterialKey)]; if (!m || !m.type || used[m.type] == null) continue;
+ used[m.type]++;
+ const stNum = Number(e.StatType), val = Number(e.Value);
+ let line = null;
+ if (stNum > 0 && Number.isFinite(val)) {
+ const st = DB.statTypes && DB.statTypes[String(stNum)];
+ if (st) line = [st, MODS[Number(e.ModType) || 0] || 'FLAT', val];
+ } else if (e.StatModKey) {
+ const sm = DB.statMods[`${e.StatModKey}:${e.Tier}`];
+ if (sm) line = [sm.st, sm.mt, Number(e.Value) || 0];
+ }
+ if (line) {
+ const target = { index: ei, type: m.type, stat: line[0], mod: line[1], value: line[2], tier: e.Tier,
+ materialKey: String(e.MaterialKey), materialName: m.name, materialNames: m.names || null, line: line };
+ usedByType[m.type].push(target); usedList.push(target);
+ }
  }
  // Newer saves also persist explicit applied totals.  MaterialKey is the
  // authoritative source (tbhindex uses the same), but the counters rescue old
@@ -941,7 +967,7 @@
  for (const t of AFFIX_TYPES) if (fields[t] > used[t]) used[t] = fields[t];
  const open = {}; let total = 0;
  for (const t of AFFIX_TYPES) { open[t] = Math.max(0, budget[t] - used[t]); total += open[t]; }
- return { budget, used, open, total, category: itemAffixCategory(idb) };
+ return { budget, used, usedByType, usedList, open, total, category: itemAffixCategory(idb) };
  }
  function affixSuggestions(psd, adv, stageLevel) {
  const fx = materialFxList(); if (!fx.length) return [];
@@ -1032,9 +1058,9 @@
  const owned = ownedMaterialCounts(psd);
  const base = heroStats(hs, psd, runeContrib(psd), stageLevel);
  const byType = { Decoration: [], Engraving: [], Inscription: [] };
- const all = [];
- for (const t of AFFIX_TYPES) {
- if (!slots.open[t]) continue;
+ const replaceByType = { Decoration: [], Engraving: [], Inscription: [] };
+ const all = [], replaceAll = [];
+ const buildRows = (t, target, outAll, outByType) => {
  for (const m of fx) {
  if (m.type !== t) continue;
  for (const gr of m.grants || []) {
@@ -1042,28 +1068,41 @@
  const stat = affixStatKey(gr.stat);
  const parsed = parseAffixRange(gr.value); if (!stat || !parsed) continue;
  const mod = parsed.pct ? 'ADDITIVE' : 'FLAT';
+ const rawVal = affixRawValue(stat, parsed);
  const c = {}; for (const [st, mods] of Object.entries(base.contrib)) { c[st] = {}; for (const [mt, arr] of Object.entries(mods)) c[st][mt] = arr.slice(); }
- (c[stat] = c[stat] || {})[mod] = (c[stat][mod] || []); c[stat][mod].push(parsed.rawValue);
+ if (target) {
+ const [ts, tm, tv] = target.line;
+ if (c[ts] && c[ts][tm]) { const i = c[ts][tm].indexOf(tv); if (i >= 0) c[ts][tm].splice(i, 1); }
+ }
+ (c[stat] = c[stat] || {})[mod] = (c[stat][mod] || []); c[stat][mod].push(rawVal);
  const s2 = aggregate(c);
  const dps = effDpsOf(hs, psd, s2), ehpv = ehp(s2, stageLevel, refDamage(psd));
  const power = Math.sqrt(Math.max(0, dps) * Math.max(0, ehpv));
  const row = {
  materialKey: String(m.key), materialName: m.name, materialNames: m.names || null,
  materialGrade: m.grade, materialTier: gr.tier || null, type: t,
- stat, mod, range: gr.value, min: parsed.min, max: parsed.max, avg: parsed.avg, value: parsed.rawValue,
+ stat, mod, range: gr.value, min: parsed.min, max: parsed.max, avg: parsed.avg, value: rawVal,
  owned: owned[String(m.key)] || 0,
  dDps: dps - base.dps, dDpsPct: base.dps ? (dps - base.dps) / base.dps * 100 : 0,
  dEhp: ehpv - base.ehp, dEhpPct: base.ehp ? (ehpv - base.ehp) / base.ehp * 100 : 0,
  dPower: power - base.power, dPowerPct: base.power ? (power - base.power) / base.power * 100 : 0,
+ target: target || null, replaces: target || null, mode: target ? 'replace' : 'empty',
  };
- byType[t].push(row); all.push(row);
+ outByType[t].push(row); outAll.push(row);
  }
  }
+ };
+ for (const t of AFFIX_TYPES) {
+ if (slots.open[t]) buildRows(t, null, all, byType);
+ for (const target of slots.usedByType[t] || []) buildRows(t, target, replaceAll, replaceByType);
  }
  return { heroKey, slot, itemKey: it.ItemKey, grade: idb.grade, level: idb.lvl, category: slots.category,
- budget: slots.budget, used: slots.used, open: slots.open, total: slots.total, byType, all,
+ budget: slots.budget, used: slots.used, open: slots.open, total: slots.total,
+ usedByType: slots.usedByType, usedList: slots.usedList,
+ byType, all, replaceByType, replaceAll,
  base: { dps: base.dps, ehp: base.ehp, power: base.power } };
  }
+
  function affixAdvice(psd, stageLevel) {
  stageLevel = stageLevel || refStageLevel(psd);
  const fx = materialFxList(); const byKey = {}; for (const m of fx) byKey[String(m.key)] = m;

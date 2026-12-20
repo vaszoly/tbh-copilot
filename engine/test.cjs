@@ -238,6 +238,15 @@ ok((advice.suggestions || []).some(h => Object.values(h.suggestions || {}).some(
 const afc = E.affixCandidates(psd, 401, 0, 23);
 ok(afc && afc.all.length > 0 && afc.all.some(c => c.owned > 0), 'affix candidates include owned and unowned materials');
 ok(afc.all.every(c => c.materialKey && c.stat && Number.isFinite(c.dDps) && Number.isFinite(c.dEhp)), 'affix candidates expose material, stat and DPS/EHP deltas');
+
+const repWeapon = (psd.itemSaveDatas || []).find(it => String(it.UniqueId) === String((E.heroSaveMap(psd)[201] || {}).equippedItemIds?.[0]));
+const repItem = { ...repWeapon, EnchantData: [...(repWeapon.EnchantData || []), { MaterialKey: 110001, StatType: 25, ModType: 0, Value: 910, Tier: 7 }] };
+const repPsd = { ...psd, itemSaveDatas: (psd.itemSaveDatas || []).map(it => it.UniqueId === repItem.UniqueId ? repItem : it) };
+const repAdv = E.affixCandidates(repPsd, 201, 0, 23);
+eq(repAdv.usedByType.Decoration.length, 1, 'applied affix is detected as a replacement target');
+eq(repAdv.usedList[0].stat, 'FireDamagePercent', 'replacement target exposes its current stat');
+ok(repAdv.replaceAll.length > 0 && repAdv.replaceAll.every(c => c.target && c.mode === 'replace'), 'replacement candidates carry the replaced affix');
+ok(repAdv.replaceAll.some(c => c.target.index === repAdv.usedList[0].index && Number.isFinite(c.dDps)), 'replacement rows compare against the current affix');
 const ownedMap = E.ownedMaterialCounts({ itemSaveDatas: [{ ItemKey: 120001 }], aggregateSaveDatas: [{ Type: 0, SubKey: 120001, Value: 7 }] });
 eq(ownedMap['120001'], 7, 'material ownership merges direct Type-0 stack rows');
 approx(E.ehp({ MaxHp: 1000, DodgeChance: 70 }, 1, 0), 1000 / (1 - 0.07), 1, 'dodge is a per-mille stat (70 raw = 7%), not 70%');

@@ -949,9 +949,9 @@ async function main() {
   const uniqueDirect = {
     '1001001': [['MaxHp', 'FLAT', 1000]], '1001002': [['MaxHp', 'FLAT', 2000]],
     '1001003': [['MaxHp', 'ADDITIVE', 500]], '1001004': [['MaxHp', 'ADDITIVE', 1000]],
-    '1001005': [['MaxFireResistance', 'FLAT', 50]],
-    '1001006': [['MaxFireResistance', 'FLAT', 30], ['MaxColdResistance', 'FLAT', 30], ['MaxLightningResistance', 'FLAT', 30]],
-    '1001007': [['MaxFireResistance', 'FLAT', 50], ['MaxColdResistance', 'FLAT', 50], ['MaxLightningResistance', 'FLAT', 50]],
+    '1001005': [['MaxFireResistance', 'FLAT', 5]],
+    '1001006': [['MaxFireResistance', 'FLAT', 3], ['MaxColdResistance', 'FLAT', 3], ['MaxLightningResistance', 'FLAT', 3]],
+    '1001007': [['MaxFireResistance', 'FLAT', 5], ['MaxColdResistance', 'FLAT', 5], ['MaxLightningResistance', 'FLAT', 5]],
     '1001008': [['ElementalDodgeChance', 'FLAT', 200]], '1001009': [['ElementalDodgeChance', 'FLAT', 400]],
     '1001010': [['CooldownReduction', 'FLAT', 70]], '1001011': [['CooldownReduction', 'FLAT', 150]],
     '1001012': [['AddAllSkillLevel', 'FLAT', 1.5]], '1002001': [['CooldownReduction', 'FLAT', 35]],
