@@ -212,6 +212,21 @@ const pdNoAffix = E.powerDelta(affixHero, pdPsd, pdSlot, pdItem.ItemKey);
 ok(pdNoAffix.dDps < -1, 'powerDelta removes the old item affixes when replacing it');
 ok((E.itemStatLines(pdItem, pdItem.ItemKey).some(x => x[0] === 'AttackDamage' && x[2] === 500)), 'itemStatLines carries the rolled affix package');
 
+console.log('\n-- cross-character verdicts --');
+const tvScreenshot = E.gearTransferVerdicts(5580, 1260, 903, -4250, 301, 401);
+eq(tvScreenshot.ehpVerdict, 'owner', 'downgrade on Priest must not be called better here');
+ok(!tvScreenshot.ehpPriority, 'Priest priority does not override a downgrade on Priest');
+eq(tvScreenshot.dpsVerdict, 'owner', 'DPS verdict compares actual values (owner 5580 > here 903)');
+const tvPriestUpgrade = E.gearTransferVerdicts(100, 100, 20, 200, 201, 401);
+eq(tvPriestUpgrade.ehpVerdict, 'here', 'actual EHP upgrade on Priest is preferred');
+ok(tvPriestUpgrade.ehpPriority, 'Priest priority applies to a real upgrade');
+const tvOwnerPriest = E.gearTransferVerdicts(100, 200, 20, 50, 401, 201);
+eq(tvOwnerPriest.ehpVerdict, 'owner', 'EHP contribution on Priest is kept');
+ok(tvOwnerPriest.ehpPriority, 'Priest priority applies when the item helps the Priest');
+const tvHurtPriest = E.gearTransferVerdicts(100, -50, 20, 30, 401, 201);
+eq(tvHurtPriest.ehpVerdict, 'here', 'negative Priest EHP contribution does not get priority');
+ok(!tvHurtPriest.ehpPriority, 'no Priest priority for an item that hurts the Priest');
+
 console.log('\n-- unique stats --');
 ok(/Meteor Strike.*30%/.test(E.uniqueModText('30031')), 'unique effect text resolves for Eternal Staff Meteor cooldown');
 ok(E.itemStatLines({ ItemKey: 517193 }, '517193').some(x => x[0] === 'MaxHp' && x[1] === 'FLAT' && x[2] === 1000), 'direct unique Max HP is part of the item stat package');

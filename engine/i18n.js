@@ -938,6 +938,20 @@ const UIX14 = {
  'ru-RU': { af_no_target: "На этом предмете нет применённого аффикса «{0}». Переключитесь на «только пустые слоты», чтобы заполнить свободный слот." },
 };
 for (const l in UIX14) { UI[l] = Object.assign(UI[l] || {}, UIX14[l]); }
+const UIX15 = {
+ 'en-US': { g_cross_tip: "Compares absolute DPS/EHP on the current wearer (loss if removed) with the absolute gain here. EHP comparisons give Priest priority only when the item would be an actual upgrade on the Priest." },
+ 'pt-BR': { g_cross_tip: "Compara DPS/EHP absolutos no personagem atual (perda ao remover) com o ganho absoluto aqui. Comparações de EHP dão prioridade ao Priest somente quando o item seria uma melhoria real no Priest." },
+ 'es-ES': { g_cross_tip: "Compara DPS/EHP absolutos en el portador actual (pérdida al quitarlo) con la ganancia absoluta aquí. Las comparaciones de EHP dan prioridad al Priest solo cuando el objeto sería una mejora real en el Priest." },
+ 'fr-FR': { g_cross_tip: "Compare les DPS/EHP absolus sur le porteur actuel (perte si retiré) avec le gain absolu ici. Les comparaisons d'EHP donnent la priorité au Priest uniquement si l'objet est une véritable amélioration pour lui." },
+ 'de-DE': { g_cross_tip: "Vergleicht absolute DPS/EHP beim aktuellen Träger (Verlust beim Entfernen) mit dem absoluten Gewinn hier. EHP-Vergleiche priorisieren den Priest nur, wenn das Item für ihn eine echte Verbesserung wäre." },
+ 'ja-JP': { g_cross_tip: "現在の装備者での絶対 DPS/EHP（外した時の損失）とここでの絶対的な利得を比較します。EHP の比較では、プリーストにとって実際の強化になる場合のみプリーストを優先します。" },
+ 'ko-KR': { g_cross_tip: "현재 착용자의 절대 DPS/EHP(해제 시 손실)와 여기서의 절대 이득을 비교합니다. EHP 비교에서는 사제에게 실제 강화가 될 때만 사제를 우선합니다." },
+ 'zh-Hans': { g_cross_tip: "比较当前穿戴者的绝对 DPS/EHP（移除损失）与此处的绝对增益。只有在物品确实能提升牧师时，EHP 比较才优先考虑牧师。" },
+ 'zh-Hant': { g_cross_tip: "比較目前穿戴者的絕對 DPS/EHP（移除損失）與此處的絕對增益。只有在物品確實能提升牧師時，EHP 比較才優先考慮牧師。" },
+ 'ru-RU': { g_cross_tip: "Сравнивает абсолютные DPS/EHP у текущего владельца (потеря при снятии) с абсолютным выигрышем здесь. В сравнениях EHP приоритет у Жреца только тогда, когда предмет действительно улучшает Жреца." },
+};
+for (const l in UIX15) { UI[l] = Object.assign(UI[l] || {}, UIX15[l]); }
+
 
 
 

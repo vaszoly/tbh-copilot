@@ -108,8 +108,8 @@ the historical wiki mirror, but prints a notice that the mirror stops at
   current `EnchantCount`, and ignores lifetime `*AppliedTotalCount` counters.
   Removed affixes no longer occupy slots or hide free slots.
 - The Gear list can sort by DPS or EHP. Cross-character verdicts compare absolute
-  DPS/EHP losses vs gains instead of percentages; EHP comparisons give Priest
-  priority.
+  DPS/EHP losses vs gains instead of percentages; EHP comparisons give Priest priority only when it would actually upgrade
+  the Priest; a downgrade on the Priest never gets priority.
 - The Affixes tab gained **empty slots only** and **replacing slots** views. The
   replacing view exposes every applied affix as a target, removes the selected
   old affix from the calculation, and ranks materials against it with the same
@@ -139,7 +139,7 @@ the historical wiki mirror, but prints a notice that the mirror stops at
 
 ## Verification
 
-- `node engine/test.cjs` — 180 assertions, including version, item/gear counts,
+- `node engine/test.cjs` — 189 assertions, including version, item/gear counts,
   rune-tree connectivity, new-area rows, post-1.01 hero values, relic stat
   contribution, rolled gear inherents, applied affixes, material-level affix
   candidates/ownership, affix replacement targets, gear deltas with rolled item

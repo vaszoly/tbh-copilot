@@ -823,6 +823,27 @@
  if (slot === 0) return h.mainW; if (slot === 1) return h.subW;
  return PARAMS.SLOT_TYPES[slot];
  }
+ // Cross-character verdicts for an item that is equipped on another hero.
+ // ownerDps/ownerEhp are the positive losses if it were removed; hereDps/
+ // hereEhp are the signed gains over the selected hero's current item.
+ // Priest priority only applies when the move is a real upgrade for the
+ // Priest; it must never override "this would be a downgrade on the Priest".
+ function gearTransferVerdicts(ownerDps, ownerEhp, hereDps, hereEhp, ownerKey, selectedKey) {
+ const dpsVerdict = hereDps > ownerDps + 1 ? 'here' : (hereDps < ownerDps - 1 ? 'owner' : 'same');
+ const ownerPriest = (DB.heroes[String(ownerKey)] || {}).cls === 'Priest';
+ const selPriest = (DB.heroes[String(selectedKey)] || {}).cls === 'Priest';
+ let ehpVerdict, ehpPriority = false;
+ if (selPriest && !ownerPriest) {
+ if (hereEhp > 1) { ehpVerdict = 'here'; ehpPriority = true; }
+ else ehpVerdict = hereEhp > ownerEhp + 1 ? 'here' : (hereEhp < ownerEhp - 1 ? 'owner' : 'same');
+ } else if (ownerPriest && !selPriest) {
+ if (ownerEhp > 1) { ehpVerdict = 'owner'; ehpPriority = true; }
+ else ehpVerdict = hereEhp > ownerEhp + 1 ? 'here' : (hereEhp < ownerEhp - 1 ? 'owner' : 'same');
+ } else {
+ ehpVerdict = hereEhp > ownerEhp + 1 ? 'here' : (hereEhp < ownerEhp - 1 ? 'owner' : 'same');
+ }
+ return { dpsVerdict, ehpVerdict, ehpPriority };
+ }
  function gearAdvisor(psd, stageLevel) {
  stageLevel = stageLevel || refStageLevel(psd);
  const hsm = heroSaveMap(psd), ism = itemSaveMap(psd), rstats = runeContrib(psd);
@@ -1564,7 +1585,7 @@
  function ticksToUnix(ticks) { return Number(ticks) / 1e7 - 62135596800; }
 
  const API = { DB, PARAMS, parseSave, recommend, heroStats, powerDelta, runePlan, runeTreeStatus, gearAdvisor,
- bestFarm, idleInfo, levelInfo, survival, stageDanger, partyComp, enchantAdvisor, affixAdvice, affixCandidates, ownedMaterialCounts, apAdvisor,
+ bestFarm, idleInfo, levelInfo, survival, stageDanger, partyComp, gearTransferVerdicts, enchantAdvisor, affixAdvice, affixCandidates, ownedMaterialCounts, apAdvisor,
  xpForecast, petAdvisor, alchemyValue, gearProgression, runeROI, goldPlan, goalPlan, synthesisPlan, forecast,
  collect, aggregate, dps, ehp, power, mitigation,
  runeContrib, itemStatLines, uniqueModIdForGear, uniqueModText, uniqueModCoverage, uniqueModActiveForHero, uniqueModSkillLinked, uniqueModsForLoadout, uniqueEffectsForLoadout, relicStatLines, gold, party, heroSaveMap, gearStatLines, expToNext, partyExp, totalClears, stageClearCount, playerLogClearTimes, unlockedPlagueKeys, plagueInfo, cumXP, ticksToUnix, stageUnlocked,
