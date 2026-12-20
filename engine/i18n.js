@@ -912,6 +912,20 @@ const UIX12 = {
  'ru-RU': { af_mode: "показать", af_mode_empty: "только пустые слоты", af_mode_replace: "замена слотов", af_target: "заменить", af_replaces: "заменяет", af_no_used: "У этого предмета нет применённых аффиксов для замены.", affix_hint: "Выберите героя и слот. «Только пустые слоты» ранжирует материалы для свободных слотов. «Замена слотов» сравнивает материалы с применённым аффиксом, удаляя сначала его старое значение. Сортируйте по DPS/EHP, фильтруйте по типу или показывайте только имеющиеся материалы." },
 };
 for (const l in UIX12) { UI[l] = Object.assign(UI[l] || {}, UIX12[l]); }
+const UIX13 = {
+ 'en-US': { g_ehp_priority: "Priest priority", g_cross_tip: "Compares absolute DPS/EHP on the current wearer (loss if removed) with the absolute gain here. EHP comparisons give Priest priority." },
+ 'pt-BR': { g_ehp_priority: "prioridade do Priest", g_cross_tip: "Compara DPS/EHP absolutos no personagem atual (perda ao remover) com o ganho absoluto aqui. Comparações de EHP dão prioridade ao Priest." },
+ 'es-ES': { g_ehp_priority: "prioridad del Priest", g_cross_tip: "Compara DPS/EHP absolutos en el portador actual (pérdida al quitarlo) con la ganancia absoluta aquí. Las comparaciones de EHP dan prioridad al Priest." },
+ 'fr-FR': { g_ehp_priority: "priorité au Priest", g_cross_tip: "Compare les DPS/EHP absolus sur le porteur actuel (perte si retiré) avec le gain absolu ici. Les comparaisons d'EHP donnent la priorité au Priest." },
+ 'de-DE': { g_ehp_priority: "Priester-Priorität", g_cross_tip: "Vergleicht absolute DPS/EHP beim aktuellen Träger (Verlust beim Entfernen) mit dem absoluten Gewinn hier. EHP-Vergleiche priorisieren den Priest." },
+ 'ja-JP': { g_ehp_priority: "プリースト優先", g_cross_tip: "現在の装備者での絶対 DPS/EHP（外した時の損失）とここでの絶対的な利得を比較します。EHP の比較ではプリーストを優先します。" },
+ 'ko-KR': { g_ehp_priority: "사제 우선", g_cross_tip: "현재 착용자의 절대 DPS/EHP(해제 시 손실)와 여기서의 절대 이득을 비교합니다. EHP 비교에서는 사제를 우선합니다." },
+ 'zh-Hans': { g_ehp_priority: "牧师优先", g_cross_tip: "比较当前穿戴者的绝对 DPS/EHP（移除损失）与此处的绝对增益。EHP 比较优先考虑牧师。" },
+ 'zh-Hant': { g_ehp_priority: "牧師優先", g_cross_tip: "比較目前穿戴者的絕對 DPS/EHP（移除損失）與此處的絕對增益。EHP 比較優先考慮牧師。" },
+ 'ru-RU': { g_ehp_priority: "приоритет Жреца", g_cross_tip: "Сравнивает абсолютные DPS/EHP у текущего владельца (потеря при снятии) с абсолютным выигрышем здесь. В сравнениях EHP приоритет у Жреца." },
+};
+for (const l in UIX13) { UI[l] = Object.assign(UI[l] || {}, UIX13[l]); }
+
 
 
 
