@@ -118,6 +118,16 @@ ok(E.DB.stageThreat['1206'] && E.DB.stageThreat['1206'].hit > 0, 'stage threat d
 ok(r.enchant && r.enchant.totalOpen > 30, `enchant advisor finds open affix slots (got ${r.enchant && r.enchant.totalOpen})`);
 ok(r.enchant.perHero.every(h => h.open > 0 && h.stat && typeof h.dPower === 'number'), 'per-hero enchant has open slots + stat + ΔPOWER');
 ok(r.actions.some(a => a.k === 'gear_enchant'), 'gear_enchant action present');
+ok(r.actions.some(a => a.k === 'gear_enchant'), 'gear_enchant action present');
+ok(r.affixUpgrade && r.affixUpgrade.slots > 0 && r.affixUpgrade.details.length > 0, 'affix upgrade plan finds owned upgrades');
+ok(r.affixUpgrade.details.every(d => d.best.owned > 0 && d.metric > 0), 'affix upgrades only use owned materials and positive role metrics');
+ok(r.affixUpgrade.details.every(d => d.role === ((E.DB.heroes[String(d.heroKey)] || {}).cls === 'Priest' ? 'ehp' : 'dps')), 'affix upgrades use EHP for Priest and DPS otherwise');
+eq(r.actions.find(a => a.k === 'gear_enchant').n, r.affixUpgrade.slots, 'affix action count is the actual owned upgrade count');
+ok(r.gear.upgrades && r.gear.upgrades.length > 0 && r.gear.upgrades.every(u => u.roleMetric > 0), 'gear action counts actual role-positive upgrades');
+ok(r.gear.upgrades.every(u => u.destRole === ((E.DB.heroes[String(u.heroKey)] || {}).cls === 'Priest' ? 'ehp' : 'dps')), 'gear upgrades use EHP for Priest and DPS otherwise');
+eq(r.actions.find(a => a.k === 'gear_swap').n, r.gear.upgrades.length, 'gear action count is actual positive upgrades');
+ok(!r.actions.some(a => a.k === 'pet_swap'), 'pet action removed because pet effects are always on');
+ok(!r.actions.some(a => a.k === 'gear_jewelry'), 'empty-jewelry reminder removed; actual upgrades cover it');
 
 ok(r.ap && r.ap.length >= 1 && r.ap.every(a => a.ap >= 1 && a.best), 'AP advisor recommends a node for each hero with unspent AP');
 

@@ -36,7 +36,7 @@ nothing ever leaves your machine.
 | Area | What it does |
 |---|---|
 | **Coach & timeline** | A single "do this now" card distilling the best next action, plus a timeline of what lands when: each hero's next level, the offline-reward cap, the gold target for your next planned purchase. |
-| **Party roster** | Game sprites, DPS share, EHP, level and XP/ETA, unspent ability points, equipped gear. Click a hero for a full stat sheet that breaks every stat down by source, including rolled gear inherents, applied decoration/engraving/inscription rolls, equipped relic/reliquary bonuses and item unique effects. The DPS card can show exactly which attack damage, attack speed, crit and damage multipliers produced the number. |
+| **Party roster** | Game sprites, DPS share, EHP, level and XP/ETA, unspent ability points, equipped gear. The do-now actions only count actual owned affix upgrades and net-positive gear moves (EHP for Priest, DPS otherwise); pet reminders are gone because pet effects are always active. Click a hero for a full stat sheet that breaks every stat down by source, including rolled gear inherents, applied decoration/engraving/inscription rolls, equipped relic/reliquary bonuses and item unique effects. The DPS card can show exactly which attack damage, attack speed, crit and damage multipliers produced the number. |
 | **Farm optimizer** | The wiki Farming Optimizer idea, automated. It calibrates your real clear rate from your measured gold/sec and ranks every cleared stage by gold/hour and exp/hour, including unlocked Plaguelands. It has a sortable table (clear time, EXP/HP and Gold/HP density), level/gold projections at 1/3/5/8 h, and an **item farming** target selector for gear drops. It sends you to the dense, fast stage instead of an unclearable floor. |
 | **Records** | Exact clear times imported from the game's **Player.log** (the `[Combat] Cleared Stage ... (Ns)` lines), plus manual entries, shown next to the meta benchmark from the build videos. The game does not persist its Records tab in the save, so the log/manual path is the accurate one. |
 | **Idle / return timer** | Offline reward curve, the optimal time to come back (the 8 h cap), and what to park on first. |
@@ -93,7 +93,7 @@ see [DATA_UPDATE.md](DATA_UPDATE.md).
 One engine drives both surfaces: `engine/engine.js` (UMD, runs in the browser and in Node) computes
 effective DPS/EHP, leveling, the calibrated farm optimizer, idle, the rune tree and planners, and the
 gear and enchant deltas. Every tab calls the same `recommend()`. The stat model follows the game's stat buckets and base-DPS formula from TBH Index's datamined calculator (including required per-mille scaling), and is checked against a real save,
-and a 189-assertion test suite validates it against a real save on every push.
+and a 199-assertion test suite validates it against a real save on every push.
 
 ```
 index.html            landing page
@@ -108,7 +108,7 @@ data/                 legacy wiki-build inputs (the app reads engine/gamedata.js
 There is deliberately no toolchain: edit a file, refresh the browser.
 
 ```bash
-node engine/test.cjs    # run the engine test suite (189 assertions vs a real save)
+node engine/test.cjs    # run the engine test suite (199 assertions vs a real save)
 node engine/update_from_tbhindex.cjs  # refresh the bundled game tables from tbhindex
 ```
 

@@ -951,6 +951,20 @@ const UIX15 = {
  'ru-RU': { g_cross_tip: "Сравнивает абсолютные DPS/EHP у текущего владельца (потеря при снятии) с абсолютным выигрышем здесь. В сравнениях EHP приоритет у Жреца только тогда, когда предмет действительно улучшает Жреца." },
 };
 for (const l in UIX15) { UI[l] = Object.assign(UI[l] || {}, UIX15[l]); }
+const UIX16 = {
+ 'en-US': { a_enchant: "Upgrade {0} affix slot(s) with materials you own — EHP for Priest, DPS for the rest" },
+ 'pt-BR': { a_enchant: "Melhore {0} slot(s) de afixo com materiais que você possui — EHP para Priest, DPS para os demais" },
+ 'es-ES': { a_enchant: "Mejora {0} hueco(s) de afijo con materiales que posees — EHP para Priest, DPS para el resto" },
+ 'fr-FR': { a_enchant: "Améliore {0} emplacement(s) d'affixe avec tes matériaux — EHP pour le Priest, DPS pour les autres" },
+ 'de-DE': { a_enchant: "Verbessere {0} Affix-Slot(s) mit eigenen Materialien — EHP für Priest, DPS für die anderen" },
+ 'ja-JP': { a_enchant: "所持素材でアフィックスロット {0} 個を強化 — プリーストは EHP、他は DPS" },
+ 'ko-KR': { a_enchant: "보유 재료로 어픽스 슬롯 {0}개 강화 — 사제는 EHP, 나머지는 DPS" },
+ 'zh-Hans': { a_enchant: "用你拥有的材料升级 {0} 个词缀槽——牧师看 EHP，其余看 DPS" },
+ 'zh-Hant': { a_enchant: "用你擁有的材料升級 {0} 個詞綴欄位——牧師看 EHP，其餘看 DPS" },
+ 'ru-RU': { a_enchant: "Улучшите {0} слот(ов) аффиксов своими материалами — EHP для Жреца, DPS для остальных" },
+};
+for (const l in UIX16) { UI[l] = Object.assign(UI[l] || {}, UIX16[l]); }
+
 
 
 

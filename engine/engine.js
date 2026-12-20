@@ -850,7 +850,9 @@
 
  const equippedUids = new Set();
  for (const hk of party(psd)) for (const u of (hsm[hk]||{}).equippedItemIds||[]) if (u) equippedUids.add(u);
- const result = [];
+ const ownerByUid = new Map();
+ for (const hk of Object.keys(hsm)) { const eh = hsm[hk] || {}; for (let s = 0; s < (eh.equippedItemIds || []).length; s++) { const u = eh.equippedItemIds[s]; if (u) ownerByUid.set(String(u), { heroKey: Number(hk), slot: s }); } }
+ const result = []; const upgrades = [];
  for (const hk of party(psd)) {
  const hs = hsm[hk]; if (!hs) continue;
  for (let slot = 0; slot < 10; slot++) {
@@ -861,15 +863,35 @@
  const cands = [];
  for (const it of psd.itemSaveDatas||[]) {
  const idb = DB.items[it.ItemKey]; if (!idb || idb.gt !== gt) continue;
- if (it.UniqueId !== curUid && equippedUids.has(it.UniqueId)) continue;
  cands.push(it);
  }
 
+ const destRole = (DB.heroes[String(hk)] || {}).cls === 'Priest' ? 'ehp' : 'dps';
  let best = { uid: curUid, key: curKey, item: null, dPower: 0 };
+ let upgrade = null;
  for (const ci of cands) {
  if (ci.UniqueId === curUid) continue;
  const d = powerDelta(hs, psd, slot, ci.ItemKey, rstats, stageLevel, ci);
- if (d.dPower > best.dPower + 1e-6) best = { uid: ci.UniqueId, key: ci.ItemKey, item: ci, dPower: d.dPower, detail: d };
+ if (!equippedUids.has(ci.UniqueId) && d.dPower > best.dPower + 1e-6) best = { uid: ci.UniqueId, key: ci.ItemKey, item: ci, dPower: d.dPower, detail: d };
+ const own = ownerByUid.get(String(ci.UniqueId));
+ let worth = false, tv = null, ownerDps = 0, ownerEhp = 0;
+ if (own && own.heroKey !== hk) {
+ const ohs = ism[String(ci.UniqueId)] ? hsm[own.heroKey] : null;
+ if (ohs) {
+ const od = powerDelta(ohs, psd, own.slot, null, rstats, stageLevel);
+ ownerDps = -od.dDps; ownerEhp = -od.dEhp;
+ tv = gearTransferVerdicts(ownerDps, ownerEhp, d.dDps, d.dEhp, own.heroKey, hk);
+ const roleVerdict = destRole === 'ehp' ? tv.ehpVerdict : tv.dpsVerdict;
+ worth = roleVerdict === 'here';
+ if (worth && destRole === 'dps' && (DB.heroes[String(own.heroKey)] || {}).cls === 'Priest' && tv.ehpVerdict === 'owner') worth = false;
+ }
+ } else if (!own) {
+ worth = (destRole === 'ehp' ? d.dEhp : d.dDps) > 1;
+ }
+ if (worth) {
+ const roleMetric = destRole === 'ehp' ? d.dEhp : d.dDps;
+ if (!upgrade || roleMetric > upgrade.roleMetric) upgrade = { uid: ci.UniqueId, key: ci.ItemKey, item: ci, dDps: d.dDps, dEhp: d.dEhp, dPower: d.dPower, roleMetric, destRole, ownerKey: own ? own.heroKey : null, ownerDps, ownerEhp, tv };
+ }
  }
  const curItem = curUid ? ism[curUid] : null;
  result.push({
@@ -878,13 +900,15 @@
  best: best.uid && best.uid !== curUid ? Object.assign(decodeItem(best.key, best.item), { dPower: best.dPower }) : null,
  empty: !curKey,
  worth: !!(best.uid && best.uid !== curUid && best.dPower > 0),
+ upgrade,
  });
+ if (upgrade) upgrades.push(Object.assign({ heroKey: hk, slot, gearType: gt }, upgrade));
  }
  }
 
  const emptyJewelry = result.filter(r => r.empty && ['AMULET','EARING','RING','BRACER'].includes(r.gearType));
  const swaps = result.filter(r => r.worth);
- return { slots: result, swaps, emptyJewelry };
+ return { slots: result, swaps, upgrades, emptyJewelry };
  }
 
  function apAdvisor(psd, stageLevel) {
@@ -1136,6 +1160,44 @@
  usedByType: slots.usedByType, usedList: slots.usedList,
  byType, all, replaceByType, replaceAll,
  base: { dps: base.dps, ehp: base.ehp, power: base.power } };
+ }
+
+ // Plan actual affix upgrades the player can perform right now.  An upgrade is
+ // EHP for the Priest and DPS for everyone else.  Counts slots: open slots that
+ // have at least one owned positive material, plus used slots that have an
+ // owned positive replacement.  Both adding and replacing count.
+ function affixUpgradePlan(psd, stageLevel) {
+ stageLevel = stageLevel || refStageLevel(psd);
+ const hsm = heroSaveMap(psd), ism = itemSaveMap(psd), owned = ownedMaterialCounts(psd);
+ if (!Object.keys(owned).length) return { slots: 0, details: [] };
+ const details = []; let slots = 0;
+ for (const hk of party(psd)) {
+ const hs = hsm[hk]; if (!hs) continue;
+ const role = (DB.heroes[String(hk)] || {}).cls === 'Priest' ? 'ehp' : 'dps';
+ const metric = c => role === 'ehp' ? c.dEhp : c.dDps;
+ for (let slot = 0; slot < 10; slot++) {
+ const uid = (hs.equippedItemIds || [])[slot]; if (!uid || !ism[uid]) continue;
+ const adv = affixCandidates(psd, hk, slot, stageLevel); if (!adv) continue;
+ for (const t of AFFIX_TYPES) {
+ if (!adv.open[t]) continue;
+ const rows = (adv.byType[t] || []).filter(c => c.owned > 0 && metric(c) > 1);
+ if (rows.length) {
+ rows.sort((a, b) => metric(b) - metric(a));
+ slots += adv.open[t];
+ details.push({ heroKey: hk, slot, type: t, kind: 'open', role, count: adv.open[t], best: rows[0], metric: metric(rows[0]) });
+ }
+ }
+ for (const target of adv.usedList || []) {
+ const rows = (adv.replaceAll || []).filter(c => c.target && c.target.index === target.index && c.owned > 0 && metric(c) > 1);
+ if (rows.length) {
+ rows.sort((a, b) => metric(b) - metric(a));
+ slots++;
+ details.push({ heroKey: hk, slot, type: target.type, kind: 'replace', role, target, best: rows[0], metric: metric(rows[0]) });
+ }
+ }
+ }
+ }
+ return { slots, details };
  }
 
  function affixAdvice(psd, stageLevel) {
@@ -1534,6 +1596,7 @@
  const surv = pushKey ? survival(psd, heroes, D, pushKey, DB.stages[refKey] ? refKey : null) : null;
  const comp = partyComp(psd);
  const enchant = enchantAdvisor(psd, refSL);
+ const affixUpgrade = affixUpgradePlan(psd, refSL);
  const ap = apAdvisor(psd, refSL);
  const pets = petAdvisor(psd);
  const alchemy = alchemyValue(psd);
@@ -1545,13 +1608,13 @@
  const xp = xpForecast(psd, epsCur);
  const fc = forecast(psd, level, idle, gpsCur);
  const carry = heroes.slice().sort((a, b) => b.dps - a.dps)[0] || null;
- const actions = buildActions({ farm, runes, gear, idle, heroes, carry, comp, enchant, pets, synth });
+ const actions = buildActions({ farm, runes, gear, idle, heroes, carry, comp, enchant, affixUpgrade, pets, synth });
  return {
  meta: { party: party(psd), gold: gold(psd), maxPartyLevel: maxPartyLevel(psd),
  currentStage: String(psd.commonSaveData.currentStageKey),
  partyDPS: D, partySkillDps, partyEHP, carryHero: carry ? carry.heroKey : null,
  carryShare: carry && D ? carry.dps / D : null },
- heroes, farm, level, idle, runes, runeTree, gear, survival: surv, partyComp: comp, enchant, ap,
+ heroes, farm, level, idle, runes, runeTree, gear, survival: surv, partyComp: comp, enchant, affixUpgrade, ap,
  pets, alchemy, gearProgression: gearProg, runeROI: roi, goldPlan: goldShop, goal, synthesis: synth, xpForecast: xp, forecast: fc,
  actions, coach: actions[0] || null,
  params: PARAMS,
@@ -1574,18 +1637,16 @@
  if (res < 30) a.push({ k: 'fire_protection', lvl: reach, res: Math.round(res), hero: front && front.heroKey }); } }
  if (x.runes.firstDpsPath) a.push({ k: 'rune_dps_path', target: x.runes.firstDpsPath.target, cost: x.runes.firstDpsPath.totalCost });
  if (x.comp && x.comp.recommendTank) a.push({ k: 'party_tank', hero: x.comp.recommendTank });
- if (x.enchant && x.enchant.totalOpen > 0) a.push({ k: 'gear_enchant', n: x.enchant.totalOpen });
- if (x.gear.swaps.length) a.push({ k: 'gear_swap', n: x.gear.swaps.length });
- if (x.gear.emptyJewelry.length) a.push({ k: 'gear_jewelry', n: x.gear.emptyJewelry.length });
+ if (x.affixUpgrade && x.affixUpgrade.slots > 0) a.push({ k: 'gear_enchant', n: x.affixUpgrade.slots });
+ if (x.gear.upgrades && x.gear.upgrades.length) a.push({ k: 'gear_swap', n: x.gear.upgrades.length });
  if (x.synth && x.synth.length) a.push({ k: 'synthesis', grade: x.synth[0].grade, n: x.synth[0].fuses });
- if (x.pets && x.pets.bestGold && x.pets.arranged !== x.pets.bestGold.petKey) a.push({ k: 'pet_swap', pet: x.pets.bestGold.petKey });
  return a;
  }
 
  function ticksToUnix(ticks) { return Number(ticks) / 1e7 - 62135596800; }
 
  const API = { DB, PARAMS, parseSave, recommend, heroStats, powerDelta, runePlan, runeTreeStatus, gearAdvisor,
- bestFarm, idleInfo, levelInfo, survival, stageDanger, partyComp, gearTransferVerdicts, enchantAdvisor, affixAdvice, affixCandidates, ownedMaterialCounts, apAdvisor,
+ bestFarm, idleInfo, levelInfo, survival, stageDanger, partyComp, gearTransferVerdicts, enchantAdvisor, affixAdvice, affixCandidates, affixUpgradePlan, ownedMaterialCounts, apAdvisor,
  xpForecast, petAdvisor, alchemyValue, gearProgression, runeROI, goldPlan, goalPlan, synthesisPlan, forecast,
  collect, aggregate, dps, ehp, power, mitigation,
  runeContrib, itemStatLines, uniqueModIdForGear, uniqueModText, uniqueModCoverage, uniqueModActiveForHero, uniqueModSkillLinked, uniqueModsForLoadout, uniqueEffectsForLoadout, relicStatLines, gold, party, heroSaveMap, gearStatLines, expToNext, partyExp, totalClears, stageClearCount, playerLogClearTimes, unlockedPlagueKeys, plagueInfo, cumXP, ticksToUnix, stageUnlocked,
