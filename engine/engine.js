@@ -104,6 +104,22 @@
  if (fx.when) return 'conditional';
  return Object.keys(fx).length ? 'modeled' : 'text';
  }
+ function uniqueModSkillLinked(modId) {
+ const fx = DB.uniqueEffects && DB.uniqueEffects[String(modId)];
+ return !!(fx && fx.skillKey != null);
+ }
+ function uniqueModActiveForHero(modId, heroSave) {
+ const id = String(modId);
+ const fx = DB.uniqueEffects && DB.uniqueEffects[id];
+ if (!fx) return uniqueDirectLines(id).length ? true : null;
+ if (fx.skillKey == null) return true;
+ const h = DB.heroes[String((heroSave || {}).heroKey)] || {};
+ const equipped = new Set();
+ for (const sk of (heroSave || {}).equippedSKillKey || []) if (sk > 0) equipped.add(Number(sk));
+ if (Number(fx.skillKey) === Number(h.skillKey)) return true;
+ if (fx.procPerAttack) return true;
+ return equipped.has(Number(fx.skillKey));
+ }
  function uniqueModsForLoadout(heroSave, psd, replacement) {
  const ism = itemSaveMap(psd), out = [];
  const eq = heroSave.equippedItemIds || [];
@@ -118,7 +134,7 @@
  if (!it) continue;
  const id = uniqueModIdForGear(it.ItemKey);
  if (!id) continue;
- out.push({ id: id, slot: slot, itemKey: it.ItemKey, coverage: uniqueModCoverage(id) });
+ out.push({ id: id, slot: slot, itemKey: it.ItemKey, coverage: uniqueModCoverage(id), active: uniqueModActiveForHero(id, heroSave), skillLinked: uniqueModSkillLinked(id) });
  }
  return out;
  }
@@ -1498,7 +1514,7 @@
  bestFarm, idleInfo, levelInfo, survival, stageDanger, partyComp, enchantAdvisor, affixAdvice, affixCandidates, ownedMaterialCounts, apAdvisor,
  xpForecast, petAdvisor, alchemyValue, gearProgression, runeROI, goldPlan, goalPlan, synthesisPlan, forecast,
  collect, aggregate, dps, ehp, power, mitigation,
- runeContrib, itemStatLines, uniqueModIdForGear, uniqueModText, uniqueModCoverage, uniqueModsForLoadout, uniqueEffectsForLoadout, relicStatLines, gold, party, heroSaveMap, gearStatLines, expToNext, partyExp, totalClears, stageClearCount, playerLogClearTimes, unlockedPlagueKeys, plagueInfo, cumXP, ticksToUnix, stageUnlocked,
+ runeContrib, itemStatLines, uniqueModIdForGear, uniqueModText, uniqueModCoverage, uniqueModActiveForHero, uniqueModSkillLinked, uniqueModsForLoadout, uniqueEffectsForLoadout, relicStatLines, gold, party, heroSaveMap, gearStatLines, expToNext, partyExp, totalClears, stageClearCount, playerLogClearTimes, unlockedPlagueKeys, plagueInfo, cumXP, ticksToUnix, stageUnlocked,
  bestParkStage, refStageLevel, refDamage, projectLevel, fitFactor,
  bandOfLevel, dropBands, dropStages, favFarm, chestInfo, chestPlan, inventory, storageGrid,
  OFFLINE_RUNES: { gold: OFFLINE_GOLD_RUNES, exp: OFFLINE_EXP_RUNES, unlock: OFFLINE_UNLOCK_RUNE } };

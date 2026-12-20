@@ -886,6 +886,20 @@ const UIX10 = {
  'ru-RU': { uq_title: "Уникальные эффекты", uq_tip: "Уникальный эффект", uq_conditional: "условный (не смоделирован)", uq_text: "не смоделирован", uq_unknown: "текст отсутствует" },
 };
 for (const l in UIX10) { UI[l] = Object.assign(UI[l] || {}, UIX10[l]); }
+const UIX11 = {
+ 'en-US': { uq_active: "active", uq_inactive: "inactive (skill not equipped)" },
+ 'pt-BR': { uq_active: "ativo", uq_inactive: "inativo (habilidade não equipada)" },
+ 'es-ES': { uq_active: "activo", uq_inactive: "inactivo (habilidad no equipada)" },
+ 'fr-FR': { uq_active: "actif", uq_inactive: "inactif (compétence non équipée)" },
+ 'de-DE': { uq_active: "aktiv", uq_inactive: "inaktiv (Fertigkeit nicht ausgerüstet)" },
+ 'ja-JP': { uq_active: "有効", uq_inactive: "無効（スキル未装備）" },
+ 'ko-KR': { uq_active: "활성", uq_inactive: "비활성 (스킬 미장착)" },
+ 'zh-Hans': { uq_active: "生效", uq_inactive: "未生效（技能未装备）" },
+ 'zh-Hant': { uq_active: "生效", uq_inactive: "未生效（技能未裝備）" },
+ 'ru-RU': { uq_active: "активен", uq_inactive: "неактивен (навык не снаряжён)" },
+};
+for (const l in UIX11) { UI[l] = Object.assign(UI[l] || {}, UIX11[l]); }
+
 
 
 

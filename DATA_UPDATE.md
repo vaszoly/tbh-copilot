@@ -108,8 +108,9 @@ the historical wiki mirror, but prints a notice that the mirror stops at
   parsed effect table. Direct uniques (Max HP, cooldown reduction, max resist,
   elemental dodge, all-skill levels) are folded into the item stat package;
   cooldown/hit/projectile/damage/element/proc skill effects are applied to the
-  DPS estimate. Unique text is shown on gear/Affix/hero views. Conditional,
-  ailment and utility uniques are displayed but marked not modeled.
+  DPS estimate. Unique text is shown on gear/Affix/hero views; skill-linked uniques show
+  active/inactive for the selected hero. Conditional, ailment and utility
+  uniques are displayed but marked not modeled.
 - Records no longer derive clear times from save deltas — those are averages
   and produced false PBs. The only exact source is the game's Player.log
   (`[Combat] Cleared Stage ... (Ns)`); the Records tab imports/watches it, and
