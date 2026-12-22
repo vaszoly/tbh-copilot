@@ -248,6 +248,23 @@ const tvHurtPriest = E.gearTransferVerdicts(100, -50, 20, 30, 401, 201);
 eq(tvHurtPriest.ehpVerdict, 'here', 'negative Priest EHP contribution does not get priority');
 ok(!tvHurtPriest.ehpPriority, 'no Priest priority for an item that hurts the Priest');
 
+console.log('\n-- skill exchange --');
+const skRanger = E.skillAdvisor(psd, 201);
+eq(skRanger.slots.length, 2, 'Ranger has two active-skill slots');
+eq(skRanger.slots[0].current.key, 20101, 'Rapid Fire is the first active skill');
+eq(skRanger.slots[1].current.key, 20301, 'Arrow Rain is the second active skill');
+ok(skRanger.slots[0].candidates.some(c => c.key === 20201), 'Scatter Shot is a candidate for slot 1');
+ok(!skRanger.slots[0].candidates.some(c => c.key === 20101 || c.key === 20301), 'current and other equipped skills are excluded');
+ok(skRanger.slots[0].candidates.every(c => Math.abs(c.dEhp) < 1e-9), 'skill swaps leave EHP stats unchanged');
+ok(skRanger.slots[0].candidates.some(c => c.utility), 'utility skills are flagged');
+eq(E.skillIsDamage(20401), false, 'Swift Surge is utility');
+eq(E.skillIsDamage(20101), true, 'Rapid Fire is a damage skill');
+approx(skRanger.base.dps, r.heroes.find(h => h.heroKey === 201).dps, 0.01, 'skill advisor base DPS matches hero DPS');
+const skKnight = E.skillAdvisor(psd, 101);
+eq(skKnight.slots.length, 2, 'Knight has two active-skill slots');
+eq(skKnight.slots[0].current, null, 'empty active skill slot is represented');
+eq(skKnight.slots[0].candidates.length, 6, 'all Knight active skills are candidates for an empty slot');
+
 console.log('\n-- unique stats --');
 ok(/Meteor Strike.*30%/.test(E.uniqueModText('30031')), 'unique effect text resolves for Eternal Staff Meteor cooldown');
 ok(E.itemStatLines({ ItemKey: 517193 }, '517193').some(x => x[0] === 'MaxHp' && x[1] === 'FLAT' && x[2] === 1000), 'direct unique Max HP is part of the item stat package');

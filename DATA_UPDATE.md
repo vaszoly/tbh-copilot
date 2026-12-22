@@ -111,6 +111,10 @@ the historical wiki mirror, but prints a notice that the mirror stops at
 - The do-now planner now counts only owned, role-positive affix upgrades (add or
   replace; EHP for Priest, DPS for others) and net-positive gear upgrades. Pet
   and empty-jewelry reminder actions were removed.
+- Added the Skills tab: hero picker, active-skill slots, every other class skill as a
+  candidate, total DPS/EHP plus deltas, DPS/EHP sort, best marker, empty-slot
+  support and a utility flag. Skill buffs/heals/shields/party effects are not
+  modeled in the deltas.
 - Audited every tbhindex stat bucket. Fixed: Multistrike/ProjectileCount were
   wrongly in the additive-point set; All Elemental Resistance now folds into
   fire/cold/lightning; EHP now uses Damage Absorption and the 75% Damage
@@ -155,7 +159,7 @@ the historical wiki mirror, but prints a notice that the mirror stops at
 
 ## Verification
 
-- `node engine/test.cjs` — 206 assertions, including version, item/gear counts,
+- `node engine/test.cjs` — 219 assertions, including version, item/gear counts,
   rune-tree connectivity, new-area rows, post-1.01 hero values, relic stat
   contribution, rolled gear inherents, applied affixes, material-level affix
   candidates/ownership, affix replacement targets, gear deltas with rolled item

@@ -369,6 +369,11 @@
  const SKILL_BASE_PROJECTILES = { 20201: 3 };
  const SKILL_NO_MULTISTRIKE = new Set([10401, 10501, 30401, 40301, 40401, 50501, 60301]);
  const SKILL_SUMMON = new Set([30401, 50501]);
+// tbhindex's isDamageSkill map. Utility skills (buffs/heals) are still shown in
+ // the skill exchange but flagged, because their buff/heal contribution is not
+ // part of the skill damage model.
+ const SKILL_DAMAGE = {10101:true,10201:true,10301:true,10401:false,10501:false,10601:false,20101:true,20201:true,20301:true,20401:false,20501:true,20601:true,30101:true,30201:true,30301:true,30401:true,30501:true,30601:true,40101:false,40201:false,40301:false,40401:false,40501:false,40601:false,50101:true,50201:true,50301:false,50401:true,50501:true,50601:true,60101:true,60201:true,60301:false,60401:true,60501:true,60601:false};
+ const skillIsDamage = k => SKILL_DAMAGE[Number(k)] !== false;
 // tbhindex skill animation timings (pre/action/post seconds).  Used only for
  // the activation frequency, matching tbhindex's skillDpsFrom.
  const SKILL_TIMINGS = {10101:{pre:.05,action:1,post:.15},10201:{pre:.01,action:.25,post:.3},10301:{pre:.01,action:.17,post:.3},10401:{pre:.01,action:1,post:.3},10501:{pre:.01,action:1,post:.3},10601:{pre:.01,action:.25,post:.3},20101:{pre:.05,action:.25,post:.25},20201:{pre:.05,action:.6,post:.35},20301:{pre:.05,action:1.3,post:.3},20401:{pre:.05,action:.6,post:.03},20501:{pre:.05,action:1.4,post:.2},20601:{pre:.05,action:.6,post:.1},30101:{pre:.05,action:1,post:.4},30201:{pre:.05,action:1,post:.2},30301:{pre:.05,action:1.5,post:.35},30401:{pre:.02,action:.3,post:.5},30501:{pre:.05,action:.5,post:.35},30601:{pre:.05,action:.5,post:.35},40101:{pre:.05,action:.6,post:.25},40201:{pre:.05,action:.6,post:.25},40301:{pre:.05,action:.9,post:.25},40401:{pre:.05,action:.6,post:.25},40501:{pre:.05,action:.6,post:.25},40601:{pre:.05,action:.6,post:.25},50101:{pre:.05,action:.6,post:.25},50201:{pre:.05,action:.6,post:.25},50301:{pre:.05,action:.6,post:.25},50401:{pre:.05,action:.45,post:.05},50501:{pre:.05,action:.5,post:.2},50601:{pre:.05,action:.6,post:.25},60101:{pre:.05,action:.4,post:.1},60201:{pre:.05,action:.6,post:.25},60301:{pre:.05,action:.6,post:.25},60401:{pre:.05,action:.6,post:.25},60501:{pre:.05,action:.6,post:.25},60601:{pre:.05,action:.6,post:.25}};
@@ -457,6 +462,39 @@
  if (pr > 0) total += perCast * as * pr;
  }
  return total;
+ }
+
+// Compare every other active skill for each equipped active-skill slot of one
+ // hero.  The basic attack slot is fixed; active slots can be empty (-1).
+ function skillAdvisor(psd, heroKey, stageLevel) {
+ stageLevel = stageLevel || refStageLevel(psd);
+ const hsm = heroSaveMap(psd), rstats = runeContrib(psd);
+ const hs = hsm[heroKey]; if (!hs) return null;
+ const base = heroStats(hs, psd, rstats, stageLevel);
+ const keys = (hs.equippedSKillKey || []).slice();
+ const addAll = base.stats.AddAllSkillLevel || 0;
+ const all = Object.keys(DB.skills).map(Number).filter(k => {
+ const sk = DB.skills[String(k)]; return sk && sk.slot === 'SKILL' && Math.floor(k / 1000) === Math.floor(Number(heroKey) / 10);
+ });
+ const activeIdx = [];
+ for (let i = 1; i < keys.length; i++) activeIdx.push(i);
+ const slots = activeIdx.map(index => {
+ const curKey = Number(keys[index]) > 0 ? Number(keys[index]) : null;
+ const curSkill = curKey ? (DB.skills[String(curKey)] || {}) : {};
+ const usedElse = new Set(activeIdx.filter(j => j !== index).map(j => Number(keys[j])).filter(k => k > 0));
+ const cands = all.filter(k => k !== curKey && !usedElse.has(k)).map(k => {
+ const ns = { ...hs, equippedSKillKey: keys.map((v, j) => j === index ? k : v) };
+ const h = heroStats(ns, psd, rstats, stageLevel);
+ const sk = DB.skills[String(k)] || {};
+ return { key: k, level: skillLevelOf(hs, psd, k, addAll), act: sk.act, cd: sk.cd, delivery: sk.delivery, dmgType: sk.dmgType, utility: !skillIsDamage(k), dps: h.dps, ehp: h.ehp, skillDps: h.skillDpsEst, dDps: h.dps - base.dps, dEhp: h.ehp - base.ehp, dPower: h.power - base.power };
+ });
+ return {
+ index,
+ current: curKey ? { key: curKey, level: skillLevelOf(hs, psd, curKey, addAll), act: curSkill.act, cd: curSkill.cd, delivery: curSkill.delivery, dmgType: curSkill.dmgType, utility: !skillIsDamage(curKey), dps: base.dps, ehp: base.ehp, skillDps: base.skillDpsEst } : null,
+ candidates: cands,
+ };
+ });
+ return { heroKey, base: { dps: base.dps, ehp: base.ehp, power: base.power, skillDps: base.skillDpsEst }, slots };
  }
 
  function autoBreakdown(s, b, procMult) {
@@ -1681,7 +1719,7 @@
  function ticksToUnix(ticks) { return Number(ticks) / 1e7 - 62135596800; }
 
  const API = { DB, PARAMS, parseSave, recommend, heroStats, powerDelta, runePlan, runeTreeStatus, gearAdvisor,
- bestFarm, idleInfo, levelInfo, survival, stageDanger, partyComp, gearTransferVerdicts, enchantAdvisor, affixAdvice, affixCandidates, affixUpgradePlan, ownedMaterialCounts, apAdvisor,
+ bestFarm, idleInfo, levelInfo, survival, stageDanger, partyComp, gearTransferVerdicts, enchantAdvisor, affixAdvice, affixCandidates, affixUpgradePlan, skillAdvisor, skillIsDamage, ownedMaterialCounts, apAdvisor,
  xpForecast, petAdvisor, alchemyValue, gearProgression, runeROI, goldPlan, goalPlan, synthesisPlan, forecast,
  collect, aggregate, dps, ehp, power, mitigation,
  runeContrib, itemStatLines, uniqueModIdForGear, uniqueModText, uniqueModCoverage, uniqueModActiveForHero, uniqueModSkillLinked, uniqueModsForLoadout, uniqueEffectsForLoadout, relicStatLines, gold, party, heroSaveMap, gearStatLines, expToNext, partyExp, totalClears, stageClearCount, playerLogClearTimes, unlockedPlagueKeys, plagueInfo, cumXP, ticksToUnix, stageUnlocked,
