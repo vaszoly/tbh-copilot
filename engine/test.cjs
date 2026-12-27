@@ -265,6 +265,30 @@ eq(skKnight.slots.length, 2, 'Knight has two active-skill slots');
 eq(skKnight.slots[0].current, null, 'empty active skill slot is represented');
 eq(skKnight.slots[0].candidates.length, 6, 'all Knight active skills are candidates for an empty slot');
 
+console.log('\n-- Lost item best-owned build --');
+ok(E.isLostItem('615194'), 'Lost Abyss Earring is detected as Lost');
+ok(!E.isLostItem('615192'), 'normal Abyss Earring is not Lost');
+const lostItem = { UniqueId: 888001, ItemKey: 615194, EnchantData: [
+ { MaterialKey: 110001, StatType: 25, ModType: 0, Value: 250, Tier: 6 },
+ { MaterialKey: 111001, StatType: 1, ModType: 0, Value: 50, Tier: 6 },
+ { MaterialKey: 112001, StatType: 25, ModType: 0, Value: 300, Tier: 6 },
+ { MaterialKey: 113001, StatType: 4, ModType: 0, Value: 300, Tier: 6 },
+], EnchantCount: [2, 1, 1] };
+const lostBase = { UniqueId: 888002, ItemKey: 615192, EnchantData: [], EnchantCount: [0, 0, 0] };
+const lostPsd = { ...psd, itemSaveDatas: [...(psd.itemSaveDatas || []), lostItem, lostBase],
+ heroSaveDatas: psd.heroSaveDatas.map(h => h.heroKey === 201 ? { ...h, equippedItemIds: h.equippedItemIds.map((u, i) => i === 7 ? 888001 : u) } : h) };
+const lostPlan = E.lostAffixPlan(lostPsd, 201, 7, 23, 'dps');
+ok(lostPlan && lostPlan.checked >= 1, 'Lost plan checks owned non-Lost base items');
+ok(lostPlan.best && lostPlan.best.uniqueId !== 888001, 'Lost plan does not use the Lost item itself');
+ok(lostPlan.best.uniqueId === 888002, 'Lost plan selects the owned normal base item');
+ok(lostPlan.best.changes.length >= 1, 'Lost plan selects owned affix materials to apply');
+ok(lostPlan.best.finalAffixes.some(a => a.source === 'added'), 'final affixes are marked as added/kept/replaced');
+ok(lostPlan.best.changes.every(c => c.materialKey), 'changes identify the exact affix material');
+ok(Math.abs(lostPlan.best.dDps - (lostPlan.best.dps - lostPlan.lost.dps)) < 1e-9, 'Lost plan reports the DPS delta');
+ok(lostPlan.better, 'owned base + affixes beats the Lost item');
+const lostPlanEhp = E.lostAffixPlan(lostPsd, 201, 7, 23, 'ehp');
+eq(lostPlanEhp.metric, 'ehp', 'Lost plan honours the EHP metric');
+
 console.log('\n-- unique stats --');
 ok(/Meteor Strike.*30%/.test(E.uniqueModText('30031')), 'unique effect text resolves for Eternal Staff Meteor cooldown');
 ok(E.itemStatLines({ ItemKey: 517193 }, '517193').some(x => x[0] === 'MaxHp' && x[1] === 'FLAT' && x[2] === 1000), 'direct unique Max HP is part of the item stat package');

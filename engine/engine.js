@@ -17,6 +17,16 @@
  DB.uniqueDirect = UQ.direct || {};
  }
 
+ // “Lost” variants are the suffix-4 gear items whose display name starts
+ // with "Lost ".  They cannot be re-affixed, so the Affixes tab offers a
+ // best-owned-build comparison instead.
+ function gearNameMap() {
+ const globalMap = (typeof g !== 'undefined' && g && g.TBH_GEARNAMES) ? g.TBH_GEARNAMES : null;
+ if (globalMap) return globalMap;
+ if (typeof require === 'function') { try { const m = require('./gearnames.js'); return m.TBH_GEARNAMES || m; } catch (e) {} }
+ return null;
+ }
+ function isLostItem(itemKey) { const m = gearNameMap(); const n = m && m[String(itemKey)]; return !!n && /^Lost /.test(n); }
  const PARAMS = {
  // From the decompiled binary via wiki/mechanics (HIGH confidence):
  MITIG_CAP: 0.75, ARMOR_PIERCE: 0.4,
@@ -1235,6 +1245,88 @@
  base: { dps: base.dps, ehp: base.ehp, power: base.power } };
  }
 
+ // Lost items cannot have affixes changed. Instead: over every owned, non-Lost
+ // item of the same slot, greedily apply the best owned affix material (add or
+ // replace) for the selected metric, then report the best final build vs the
+ // Lost item.
+ const lostPlanCache = new WeakMap();
+ function lostAffixPlan(psd, heroKey, slot, stageLevel, metric) {
+ stageLevel = stageLevel || refStageLevel(psd);
+ metric = metric === 'ehp' ? 'ehp' : 'dps';
+ let lpc = lostPlanCache.get(psd); if (!lpc) { lpc = {}; lostPlanCache.set(psd, lpc); }
+ const lpcKey = heroKey + ':' + slot + ':' + stageLevel + ':' + metric;
+ if (lpc[lpcKey] !== undefined) return lpc[lpcKey];
+ const hsm = heroSaveMap(psd), ism = itemSaveMap(psd), owned = ownedMaterialCounts(psd), fx = materialFxList();
+ const hs = hsm[heroKey]; if (!hs) return null;
+ const curUid = (hs.equippedItemIds || [])[slot] || 0;
+ const curIt = curUid ? ism[String(curUid)] : null; if (!curIt) return null;
+ if (!isLostItem(curIt.ItemKey)) return null;
+ const curIdb = DB.items[String(curIt.ItemKey)] || {};
+ const currentAdv = affixCandidates(psd, heroKey, slot, stageLevel);
+ const lostValue = metric === 'ehp' ? currentAdv.base.ehp : currentAdv.base.dps;
+ const byKey = {}; for (const m of fx) byKey[String(m.key)] = m;
+ const ownerByUid = new Map();
+ for (const hk of Object.keys(hsm)) { const eh = hsm[hk] || {}; for (let si = 0; si < (eh.equippedItemIds || []).length; si++) { const u = eh.equippedItemIds[si]; if (u) ownerByUid.set(String(u), { heroKey: Number(hk), slot: si }); } }
+ const statId = {}; for (const [id, name] of Object.entries(DB.statTypes || {})) statId[name] = Number(id);
+ const typeIdx = { Decoration: 0, Engraving: 1, Inscription: 2 };
+ const typeRecipe = { Decoration: 3, Engraving: 4, Inscription: 5 };
+ const bases = (psd.itemSaveDatas || []).filter(it => {
+ const b = DB.items[String(it.ItemKey)]; return b && b.gt === curIdb.gt && it.UniqueId !== curUid && !isLostItem(it.ItemKey);
+ });
+ let best = null, checked = 0;
+ for (const raw of bases) {
+ const idb = DB.items[String(raw.ItemKey)] || {};
+ const itemCopy = { ...raw, EnchantData: (raw.EnchantData || []).map(e => ({ ...e })), EnchantCount: Array.isArray(raw.EnchantCount) ? raw.EnchantCount.slice() : null };
+ const baseItemSlots = itemAffixSlots(itemCopy, idb, byKey);
+ if (!itemCopy.EnchantCount) itemCopy.EnchantCount = [baseItemSlots.used.Decoration, baseItemSlots.used.Engraving, baseItemSlots.used.Inscription];
+ const baseItem = itemCopy;
+ const basePsd = { ...psd,
+ itemSaveDatas: (psd.itemSaveDatas || []).map(x => x.UniqueId === raw.UniqueId ? baseItem : x),
+ heroSaveDatas: (psd.heroSaveDatas || []).map(h => h.heroKey === heroKey ? { ...h, equippedItemIds: (h.equippedItemIds || []).map((u, i) => i === slot ? baseItem.UniqueId : u) } : h),
+ };
+ let adv = affixCandidates(basePsd, heroKey, slot, stageLevel); if (!adv) continue;
+ const remaining = { ...owned }; const changes = [];
+ for (let step = 0; step < 8; step++) {
+ const rows = [...(adv.all || []), ...(adv.replaceAll || [])];
+ const cand = rows.filter(r => (remaining[r.materialKey] || 0) > 0 && (metric === 'ehp' ? r.dEhp : r.dDps) > 1e-6)
+ .sort((a, b) => (metric === 'ehp' ? b.dEhp - a.dEhp : b.dDps - a.dDps))[0];
+ if (!cand) break;
+ const tier = Number(String(cand.materialTier || '').replace(/[^0-9]/g, '')) || 0;
+ const ent = { StatType: statId[cand.stat] || 0, ModType: cand.mod === 'FLAT' ? 0 : cand.mod === 'ADDITIVE' ? 1 : 2, Value: cand.value, MaterialKey: Number(cand.materialKey), Tier: tier, RecipeType: typeRecipe[cand.type] || 0 };
+ if (cand.mode === 'replace' && cand.target) {
+ baseItem.EnchantData[cand.target.index] = { ...baseItem.EnchantData[cand.target.index], ...ent };
+ changes.push({ ...cand, action: 'replace', target: cand.target });
+ } else {
+ baseItem.EnchantData.push(ent);
+ baseItem.EnchantCount[typeIdx[cand.type]] = (baseItem.EnchantCount[typeIdx[cand.type]] || 0) + 1;
+ changes.push({ ...cand, action: 'add', newIndex: baseItem.EnchantData.length - 1 });
+ }
+ remaining[cand.materialKey] = Math.max(0, (remaining[cand.materialKey] || 0) - 1);
+ adv = affixCandidates(basePsd, heroKey, slot, stageLevel);
+ }
+ const final = adv.base;
+ const sourceByIndex = {};
+ for (const ch of changes) { if (ch.action === 'replace' && ch.target) sourceByIndex[ch.target.index] = 'replaced'; else if (ch.action === 'add') sourceByIndex[ch.newIndex] = 'added'; }
+ const finalAffixes = (adv.usedList || []).map(a => ({ ...a, source: sourceByIndex[a.index] || 'kept' }));
+ const owner = ownerByUid.get(String(raw.UniqueId));
+ const val = metric === 'ehp' ? final.ehp : final.dps;
+ const candBest = {
+ uniqueId: raw.UniqueId, itemKey: raw.ItemKey, grade: idb.grade || null, level: idb.lvl != null ? idb.lvl : null,
+ ownerKey: owner ? owner.heroKey : null, ownerSlot: owner ? owner.slot : null,
+ dps: final.dps, ehp: final.ehp, value: val, dDps: final.dps - currentAdv.base.dps, dEhp: final.ehp - currentAdv.base.ehp,
+ finalAffixes, changes, metric,
+ };
+ if (!best || candBest.value > best.value) best = candBest;
+ checked++;
+ }
+ const result = {
+ lost: { uniqueId: curUid, itemKey: curIt.ItemKey, dps: currentAdv.base.dps, ehp: currentAdv.base.ehp, value: lostValue },
+ metric, better: !!best && best.value > lostValue + 1e-6, best, checked,
+ };
+ lpc[lpcKey] = result;
+ return result;
+ }
+
  // Plan actual affix upgrades the player can perform right now.  An upgrade is
  // EHP for the Priest and DPS for everyone else.  Counts slots: open slots that
  // have at least one owned positive material, plus used slots that have an
@@ -1719,7 +1811,7 @@
  function ticksToUnix(ticks) { return Number(ticks) / 1e7 - 62135596800; }
 
  const API = { DB, PARAMS, parseSave, recommend, heroStats, powerDelta, runePlan, runeTreeStatus, gearAdvisor,
- bestFarm, idleInfo, levelInfo, survival, stageDanger, partyComp, gearTransferVerdicts, enchantAdvisor, affixAdvice, affixCandidates, affixUpgradePlan, skillAdvisor, skillIsDamage, ownedMaterialCounts, apAdvisor,
+ bestFarm, idleInfo, levelInfo, survival, stageDanger, partyComp, gearTransferVerdicts, enchantAdvisor, affixAdvice, affixCandidates, affixUpgradePlan, lostAffixPlan, isLostItem, skillAdvisor, skillIsDamage, ownedMaterialCounts, apAdvisor,
  xpForecast, petAdvisor, alchemyValue, gearProgression, runeROI, goldPlan, goalPlan, synthesisPlan, forecast,
  collect, aggregate, dps, ehp, power, mitigation,
  runeContrib, itemStatLines, uniqueModIdForGear, uniqueModText, uniqueModCoverage, uniqueModActiveForHero, uniqueModSkillLinked, uniqueModsForLoadout, uniqueEffectsForLoadout, relicStatLines, gold, party, heroSaveMap, gearStatLines, expToNext, partyExp, totalClears, stageClearCount, playerLogClearTimes, unlockedPlagueKeys, plagueInfo, cumXP, ticksToUnix, stageUnlocked,
