@@ -1003,6 +1003,20 @@ const UIX19 = {
  'ru-RU': { af_lost: "Lost-предмет", af_lost_note: "Lost-предметы нельзя переаффиксить. Лучшая сборка ниже использует уже имеющийся у вас не-Lost предмет и имеющиеся материалы аффиксов. Аффиксы Lost-предмета остаются фиксированными.", af_lost_current_affixes: "Текущие аффиксы (фиксированные)", af_lost_base: "Имеющийся базовый предмет", af_lost_lost: "Lost-предмет", af_lost_best: "Лучшая имеющаяся сборка", af_lost_better: "Найдена более хорошая комбинация.", af_lost_nobetter: "Сейчас нет лучшей комбинации из имеющихся у вас предметов.", af_lost_nobase: "У вас нет другого не-Lost предмета для этого слота.", af_lost_final: "Итоговые аффиксы", af_lost_apply: "Материалы аффиксов для применения", af_lost_keep: "Новые материалы аффиксов не нужны — оставьте текущие аффиксы базового предмета.", af_lost_kept: "оставлен", af_lost_added: "добавлен", af_lost_replaced: "заменён", af_lost_checked: "Проверено имеющихся базовых предметов: {0}", af_lost_vs: "Δ к Lost" },
 };
 for (const l in UIX19) { UI[l] = Object.assign(UI[l] || {}, UIX19[l]); }
+const UIX20 = {
+ 'en-US': { close: "Close", tabs_label: "Sections" },
+ 'pt-BR': { close: "Fechar", tabs_label: "Seções" },
+ 'es-ES': { close: "Cerrar", tabs_label: "Secciones" },
+ 'fr-FR': { close: "Fermer", tabs_label: "Sections" },
+ 'de-DE': { close: "Schließen", tabs_label: "Bereiche" },
+ 'ja-JP': { close: "閉じる", tabs_label: "セクション" },
+ 'ko-KR': { close: "닫기", tabs_label: "섹션" },
+ 'zh-Hans': { close: "关闭", tabs_label: "分区" },
+ 'zh-Hant': { close: "關閉", tabs_label: "分區" },
+ 'ru-RU': { close: "Закрыть", tabs_label: "Разделы" },
+};
+for (const l in UIX20) { UI[l] = Object.assign(UI[l] || {}, UIX20[l]); }
+
 
 
 

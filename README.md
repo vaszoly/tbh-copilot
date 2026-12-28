@@ -16,6 +16,7 @@ farm, when to come back, when you'll level, which runes and gear to get, and the
 100% local &nbsp;&middot;&nbsp; free, no ads, no tracking &nbsp;&middot;&nbsp; no server, no build step &nbsp;&middot;&nbsp; 16 languages
 
 <img src="screenshots/overview.png" width="860" alt="Overview: a coach card with the single best next move, the party roster with DPS and EHP, and a what-to-do-now list">
+<img src="screenshots/overview-light.png" width="860" alt="Light theme: the same overview in the light cabinet palette">
 
 </div>
 
