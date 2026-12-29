@@ -112,8 +112,8 @@ the historical wiki mirror, but prints a notice that the mirror stops at
   replace; EHP for Priest, DPS for others) and net-positive gear upgrades. Pet
   and empty-jewelry reminder actions were removed.
 - Lost items now get a best-owned-build plan in the Affixes tab instead of
-  impossible replacement controls: it searches owned non-Lost items of the same
-  slot and owned affix materials, greedily builds the best DPS/EHP combination
+  impossible replacement controls: it searches owned, unequipped non-Lost items of the same
+  slot and owned affix materials (items equipped on any hero are not candidates), greedily builds the best DPS/EHP combination
   (add or replace), and reports the base item, final affixes, materials to apply,
   the delta vs the Lost item, or that no better combination exists. The
   Lost item's own affixes remain fixed.
@@ -165,7 +165,7 @@ the historical wiki mirror, but prints a notice that the mirror stops at
 
 ## Verification
 
-- `node engine/test.cjs` — 230 assertions, including version, item/gear counts,
+- `node engine/test.cjs` — 232 assertions, including version, item/gear counts,
   rune-tree connectivity, new-area rows, post-1.01 hero values, relic stat
   contribution, rolled gear inherents, applied affixes, material-level affix
   candidates/ownership, affix replacement targets, gear deltas with rolled item

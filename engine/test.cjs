@@ -288,6 +288,13 @@ ok(Math.abs(lostPlan.best.dDps - (lostPlan.best.dps - lostPlan.lost.dps)) < 1e-9
 ok(lostPlan.better, 'owned base + affixes beats the Lost item');
 const lostPlanEhp = E.lostAffixPlan(lostPsd, 201, 7, 23, 'ehp');
 eq(lostPlanEhp.metric, 'ehp', 'Lost plan honours the EHP metric');
+const lostOther = { UniqueId: 888003, ItemKey: 615192, EnchantData: [], EnchantCount: [0, 0, 0] };
+const lostPsdEquipped = { ...lostPsd,
+ itemSaveDatas: [...(lostPsd.itemSaveDatas || []), lostOther],
+ heroSaveDatas: lostPsd.heroSaveDatas.map(h => h.heroKey === 101 ? { ...h, equippedItemIds: (h.equippedItemIds || []).map((u, i) => i === 7 ? 888003 : u) } : h) };
+const lostPlanEquipped = E.lostAffixPlan(lostPsdEquipped, 201, 7, 23, 'dps');
+eq(lostPlanEquipped.checked, lostPlan.checked, 'Lost plan ignores items equipped on another character');
+ok(lostPlanEquipped.best && lostPlanEquipped.best.uniqueId === 888002, 'Lost plan only builds from unequipped owned items');
 
 console.log('\n-- unique stats --');
 ok(/Meteor Strike.*30%/.test(E.uniqueModText('30031')), 'unique effect text resolves for Eternal Staff Meteor cooldown');

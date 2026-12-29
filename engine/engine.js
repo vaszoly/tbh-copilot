@@ -1271,7 +1271,7 @@
  const typeIdx = { Decoration: 0, Engraving: 1, Inscription: 2 };
  const typeRecipe = { Decoration: 3, Engraving: 4, Inscription: 5 };
  const bases = (psd.itemSaveDatas || []).filter(it => {
- const b = DB.items[String(it.ItemKey)]; return b && b.gt === curIdb.gt && it.UniqueId !== curUid && !isLostItem(it.ItemKey);
+ const b = DB.items[String(it.ItemKey)]; return b && b.gt === curIdb.gt && it.UniqueId !== curUid && !isLostItem(it.ItemKey) && !ownerByUid.has(String(it.UniqueId));
  });
  let best = null, checked = 0;
  for (const raw of bases) {
@@ -1308,11 +1308,9 @@
  const sourceByIndex = {};
  for (const ch of changes) { if (ch.action === 'replace' && ch.target) sourceByIndex[ch.target.index] = 'replaced'; else if (ch.action === 'add') sourceByIndex[ch.newIndex] = 'added'; }
  const finalAffixes = (adv.usedList || []).map(a => ({ ...a, source: sourceByIndex[a.index] || 'kept' }));
- const owner = ownerByUid.get(String(raw.UniqueId));
  const val = metric === 'ehp' ? final.ehp : final.dps;
  const candBest = {
  uniqueId: raw.UniqueId, itemKey: raw.ItemKey, grade: idb.grade || null, level: idb.lvl != null ? idb.lvl : null,
- ownerKey: owner ? owner.heroKey : null, ownerSlot: owner ? owner.slot : null,
  dps: final.dps, ehp: final.ehp, value: val, dDps: final.dps - currentAdv.base.dps, dEhp: final.ehp - currentAdv.base.ehp,
  finalAffixes, changes, metric,
  };
