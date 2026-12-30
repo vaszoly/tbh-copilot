@@ -163,13 +163,48 @@ the historical wiki mirror, but prints a notice that the mirror stops at
   frontier (currently 90), not the stage level; the level-90 gear cap is shown
   instead of a misleading trailing frontier gap.
 
+## Relic board (30 Dec 2026)
+
+The 1.04.00 bundle already carried the 382 Reliquaries and 360 Relics. The new
+**Relics** tab adds the rest of the in-game relic system from tbhindex's current
+`relicData`, `relicResonanceData` and the relic locale modules (wired into
+`engine/update_from_tbhindex.cjs`):
+
+- `engine/relicdata.js` now bundles the 63 resonance definitions (socket-colour
+  requirements and effect mappings), their 16 localized descriptions, the
+  ResonanceValueUp value, and the localized relic / reliquary stat text that the
+  cards show.
+- The save is read the way tbhindex's `relicLoadout` reads it: two
+  `relicEquipSaveData.ReliquarySlots`, each with `ReliquaryUid` and `RelicUids`
+  indexed by socket order; `RelicData.SlotColors` gives one random socket colour
+  per socket in the same order as `DB.reliquaries[key].slots`.
+- A reliquary's socket count is grade-dependent and actually ranges from 0
+  (Common) to 8 (Cosmic); the Relics board renders the real count and the
+  game's socket positions on a 3x3 grid. Relics fit their own colour, and White
+  relics fit any socket. White is a relic colour, not a socket colour.
+- Resonance is enabled by the socket colour counts. The rolled direct resonance
+  stats (Cooldown Reduction and All Skill Level), the 50% ResonanceValueUp from
+  other equipped reliquaries, and the interaction with existing relic/inherent
+  stats are included in the crew DPS/EHP. Complex resonance effects
+  (execute, chill/ignite, traps, blessings, etc.) and conditional stats the
+  current DPS/EHP model does not consume are shown in the UI but labelled not
+  estimated.
+- The Relics pickers are owned-only and exclude items already equipped in the
+  other slot/socket; changing a reliquary keeps compatible relics by socket
+  order and reports how many would be dropped.
+
+`node engine/update_from_tbhindex.cjs` regenerates `engine/relicdata.js`
+together with `gamedata.js`; the test suite now has 260 assertions, including
+the new socket-colour, fit, resonance, ResonanceValueUp, party-total parity and
+owned-picker regressions.
+
 ## Verification
 
-- `node engine/test.cjs` — 232 assertions, including version, item/gear counts,
+- `node engine/test.cjs` — 260 assertions, including version, item/gear counts,
   rune-tree connectivity, new-area rows, post-1.01 hero values, relic stat
   contribution, rolled gear inherents, applied affixes, material-level affix
   candidates/ownership, affix replacement targets, gear deltas with rolled item
-  affixes, unique-modifier DPS/stat contribution, per-stage StageClear counters,
+  affixes, unique-modifier DPS/stat contribution, relic board sockets/fits/resonance/party totals, per-stage StageClear counters,
   Player.log clear-time parsing, Plaguelands unlock/drop rows and hidden stage
   boxes.
 - `node engine/smoke.cjs` — dashboard script parse, tab wiring, i18n coverage

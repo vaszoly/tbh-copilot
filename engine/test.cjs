@@ -296,6 +296,67 @@ const lostPlanEquipped = E.lostAffixPlan(lostPsdEquipped, 201, 7, 23, 'dps');
 eq(lostPlanEquipped.checked, lostPlan.checked, 'Lost plan ignores items equipped on another character');
 ok(lostPlanEquipped.best && lostPlanEquipped.best.uniqueId === 888002, 'Lost plan only builds from unequipped owned items');
 
+console.log('\n-- relic board --');
+const relicRq = { UniqueId: 990001, ItemKey: 793001, RelicData: {
+  SlotColors: [1, 1, 0], InherentStats: [{ StatType: 1, ModType: 0, Value: 100 }], ResonanceParams: [{ PartyModKey: 20101, Values: [0, 70] }] } };
+const blueRelic = { UniqueId: 990002, ItemKey: 720001, RelicData: { Value: 20 } };
+const whiteRelic = { UniqueId: 990003, ItemKey: 750001, RelicData: { Value: 5 } };
+const redRelic = { UniqueId: 990004, ItemKey: 710001, RelicData: { Value: 30 } };
+const blueCandidate = { UniqueId: 990007, ItemKey: 720005, RelicData: { Value: 10 } };
+const rareRq = { UniqueId: 990006, ItemKey: 792001, RelicData: { SlotColors: [1, 0], InherentStats: [{ StatType: 5, ModType: 0, Value: 1000 }], ResonanceParams: [{ PartyModKey: 20101, Values: [0, 60] }] } };
+const relicPsd = { ...psd,
+  itemSaveDatas: [...(psd.itemSaveDatas || []), relicRq, blueRelic, whiteRelic, redRelic, blueCandidate, rareRq],
+  relicEquipSaveData: { ReliquarySlots: [
+    { ReliquaryUid: 990001, RelicUids: [990002, 990003, 990004] },
+    { ReliquaryUid: 0, RelicUids: [] },
+  ] } };
+const relicState = E.relicStateFromSave(relicPsd);
+eq(relicState.slots.length, 2, 'Relic board exposes two reliquary slots');
+eq(relicState.slots[0].reliquaryUid, '990001', 'Relic board reads the equipped reliquary');
+eq(relicState.slots[1].reliquaryUid, null, 'empty second reliquary slot is represented');
+const relicModel = E.relicSlotModel(relicPsd, relicState, 0);
+eq(relicModel.sockets.length, 3, 'reliquary exposes its own number of relic sockets');
+eq(relicModel.sockets.map(s => s.position).join(','), '1,3,4', 'reliquary socket positions match the game board');
+eq(relicModel.sockets.map(s => s.color).join(','), 'Blue,Blue,Red', 'socket colours are read from RelicData.SlotColors');
+ok(relicModel.resonance && relicModel.resonance.active, 'resonance activates when the socket colours satisfy its requirement');
+eq(relicModel.resonance.id, '20101', 'resonance id matches the reliquary definition');
+ok(/Cooldown Reduction/.test(E.relicResonanceText('20101', 'en-US')), 'English resonance text comes from tbhindex');
+ok(/Cooldown Reduction/.test(E.relicStatText('720001', 'en-US')), 'relic stat text comes from tbhindex with the game wording');
+ok(/Attack Damage/.test(E.relicPoolStatText('793001', 0, 'en-US')), 'reliquary inherent stat text comes from tbhindex');
+
+const relicLines = E.relicStatLines(relicPsd);
+const relicCdr = relicLines.filter(l => l[0] === 'CooldownReduction').reduce((a, l) => a + l[2], 0);
+eq(relicCdr, 90, 'active resonance adds its rolled Cooldown Reduction to the relic stat');
+eq(relicLines.filter(l => l[0] === 'AttackDamage').reduce((a, l) => a + l[2], 0), 130, 'reliquary inherent and socketed relic Attack Damage are included');
+ok(E.relicRelicFits(relicPsd, relicState, 0, 0, 990007), 'a same-colour relic fits a socket');
+ok(E.relicRelicFits(relicPsd, relicState, 0, 0, 990003), 'a White relic fits any socket');
+ok(!E.relicRelicFits(relicPsd, relicState, 0, 0, 990004), 'a red relic does not fit a blue socket');
+const swap = E.relicSwapReliquary(relicPsd, relicState, 0, 990006);
+eq(swap.kept, 2, 'switching reliquaries keeps compatible relics');
+eq(swap.dropped, 1, 'switching reliquaries drops relics that no longer fit');
+eq(swap.state.slots[0].relicUids.length, 2, 'new reliquary socket count trims the relic list');
+const ctx = E.relicContext(relicPsd);
+const relicStats = E.relicStatsForState(ctx, relicState);
+const recWithRelics = E.recommend(relicPsd, { elapsedSec: 0 });
+approx(relicStats.dps, recWithRelics.meta.partyDPS, 0.001, 'relic board party DPS matches the recommendation');
+approx(relicStats.ehp, recWithRelics.meta.partyEHP, 0.001, 'relic board party EHP matches the recommendation');
+const relChoices = E.relicReliquaryChoices(relicPsd, ctx, relicState, 0);
+ok(relChoices.candidates.some(c => c.uid === '990001' && c.current), 'current reliquary is marked in the owned picker');
+ok(relChoices.candidates.some(c => c.uid === '990006' && c.kept === 2 && c.dropped === 1), 'owned reliquary option reports kept and dropped relics');
+const relc = E.relicRelicChoices(relicPsd, ctx, relicState, 0, 0);
+ok(relc.candidates.some(c => c.uid === '990007' && c.color === 'Blue'), 'owned matching relic is offered for the socket');
+ok(relc.candidates.some(c => c.uid === '990002' && c.current), 'current socketed relic is marked');
+ok(!relc.candidates.some(c => c.uid === '990003'), 'relic equipped in another socket is not offered');
+const boostRq = { UniqueId: 990009, ItemKey: 797052, RelicData: { SlotColors: [0, 1, 2, 2, 3, 3], InherentStats: [], ResonanceParams: [{ PartyModKey: 20509, Values: [0, 0] }] } };
+const boostPsd = { ...relicPsd, itemSaveDatas: [...relicPsd.itemSaveDatas, boostRq],
+  relicEquipSaveData: { ReliquarySlots: [
+    { ReliquaryUid: 990001, RelicUids: [990002, 990003, 990004] },
+    { ReliquaryUid: 990009, RelicUids: [] },
+  ] } };
+ok(E.relicResonanceInfo(boostRq).active, 'ResonanceValueUp reliquary can activate');
+const boostCdr = E.relicStatLines(boostPsd).filter(l => l[0] === 'CooldownReduction').reduce((a, l) => a + l[2], 0);
+eq(boostCdr, 125, 'ResonanceValueUp boosts the other reliquary resonance by 50%');
+
 console.log('\n-- unique stats --');
 ok(/Meteor Strike.*30%/.test(E.uniqueModText('30031')), 'unique effect text resolves for Eternal Staff Meteor cooldown');
 ok(E.itemStatLines({ ItemKey: 517193 }, '517193').some(x => x[0] === 'MaxHp' && x[1] === 'FLAT' && x[2] === 1000), 'direct unique Max HP is part of the item stat package');

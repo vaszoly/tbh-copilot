@@ -8,6 +8,17 @@
  // Unique item effects. Text and the parsed effect table come from tbhindex's
  // game-data-uniquemods + build calculator.  Direct stat uniques are folded into
  // itemStatLines; skill effects are consumed by skillDpsEst.
+ const RD = (typeof g.TBH_RELIC_DATA !== 'undefined') ? g.TBH_RELIC_DATA
+ : (typeof require === 'function') ? (() => { try { return require('./relicdata.js'); } catch (e) { return null; } })() : null;
+ if (RD) {
+ DB.relicResonances = RD.resonances || {};
+ DB.relicResonanceText = RD.text || {};
+ DB.relicColors = RD.colors || [];
+ DB.relicSocketColors = RD.socketColors || [];
+ DB.relicValueUp = RD.valueUp || {};
+ DB.relicStatText = RD.statText || {};
+ DB.relicPoolStatText = RD.poolStat || {};
+ }
  const UQ = (typeof g.TBH_UNIQUE_DATA !== 'undefined') ? g.TBH_UNIQUE_DATA
  : (typeof require === 'function') ? (() => { try { return require('./uniquemods.js'); } catch (e) { return null; } })() : null;
  if (UQ) {
@@ -197,6 +208,70 @@
  for (const a of activeEnchantEntries(itemSave)) out.push(a.line);
  return out;
  }
+ function relicColorName(value) {
+ if (typeof value === 'string') {
+  const raw = value.trim();
+  if (!raw) return 'Red';
+  const colors = DB.relicColors && DB.relicColors.length ? DB.relicColors : ['Red','Blue','Yellow','Purple','White'];
+  const hit = colors.find(c => c.toLowerCase() === raw.toLowerCase());
+  return hit || 'Red';
+ }
+ const n = Number(value);
+ if (!Number.isFinite(n)) return 'Red';
+ const colors = (DB.relicSocketColors && DB.relicSocketColors.length ? DB.relicSocketColors : ['Red','Blue','Yellow','Purple']);
+ return colors[n >= 22 ? n - 22 : n] || 'Red';
+ }
+ function relicSocketColors(item) {
+  const key = item && item.ItemKey != null ? baseItemKey(item.ItemKey) : '';
+  const def = key ? DB.reliquaries && DB.reliquaries[String(key)] : null;
+  const slots = def && Array.isArray(def.slots) ? def.slots : [];
+  const raw = item && item.RelicData && Array.isArray(item.RelicData.SlotColors) ? item.RelicData.SlotColors : [];
+  const out = [];
+  for (let i = 0; i < slots.length; i++) out.push(relicColorName(raw[i]));
+  return out;
+ }
+ function relicResonanceInfo(item) {
+  const key = item && item.ItemKey != null ? baseItemKey(item.ItemKey) : '';
+  const def = key ? DB.reliquaries && DB.reliquaries[String(key)] : null;
+  const id = def && Array.isArray(def.resonance) && def.resonance.length ? String(def.resonance[0]) : null;
+  if (!id) return null;
+  const meta = DB.relicResonances && DB.relicResonances[id] ? DB.relicResonances[id] : null;
+  const colors = relicSocketColors(item), counts = {};
+  for (const c of colors) counts[c] = (counts[c] || 0) + 1;
+  const active = !!meta && (meta.need || []).every(([c, n]) => (counts[c] || 0) >= Number(n || 0));
+  return { id, meta, need: meta && meta.need ? meta.need : [], active, colors, counts };
+ }
+ function relicResonanceText(id, loc) {
+  const table = DB.relicResonanceText || {};
+  const own = table[loc] || table['en-US'] || table['en-us'] || {};
+  return own[String(id)] || (table['en-US'] && table['en-US'][String(id)]) || '';
+ }
+ function relicStatText(key, loc) {
+  const def = DB.relics && DB.relics[String(key)];
+  if (!def || !def.stat) return '';
+  const id = def.stat.mk + '.' + def.stat.tier;
+  const table = DB.relicStatText || {};
+  const own = table[loc] || {};
+  const en = table['en-US'] || {};
+  return own[id] || en[id] || '';
+ }
+ function relicPoolStatText(key, index, loc) {
+  const def = DB.reliquaries && DB.reliquaries[String(key)];
+  if (!def) return '';
+  const id = def.pool + '.' + index;
+  const table = DB.relicPoolStatText || {};
+  const own = table[loc] || {};
+  const en = table['en-US'] || {};
+  return own[id] || en[id] || '';
+ }
+ function relicResonanceValue(item, meta) {
+  if (!meta || meta.fx !== 'StatValueUp' || !Array.isArray(meta.stat)) return null;
+  const params = item && item.RelicData && Array.isArray(item.RelicData.ResonanceParams) ? item.RelicData.ResonanceParams : [];
+  const p = params.find(x => x && Number(x.PartyModKey) === Number(meta.mod)) || params[0];
+  let v = p && Array.isArray(p.Values) ? Number(p.Values[1]) : NaN;
+  if (!Number.isFinite(v)) v = Number(meta.stat[2]);
+  return Number.isFinite(v) ? v : null;
+ }
  function relicStatLines(psd) {
  const out = [];
  const slots = (((psd || {}).relicEquipSaveData || {}).ReliquarySlots || []).slice(0, 2);
@@ -209,9 +284,11 @@
  if (st === 'AttackAndCastSpeed') { out.push(['AttackSpeed', mt, v]); out.push(['CastSpeed', mt, v]); return; }
  out.push([st, mt, v]);
  };
+ const active = [];
  for (const slot of slots) {
  if (!slot) continue;
  const rq = items[String(slot.ReliquaryUid)];
+ const info = rq ? relicResonanceInfo(rq) : null;
  if (rq) {
  const rd = rq.RelicData || {};
  for (const inh of rd.InherentStats || []) {
@@ -230,8 +307,180 @@
  if (!Number.isFinite(v)) continue;
  add(def.stat.type, def.stat.mod || 'FLAT', v);
  }
+ if (rq && info) active.push({ item: rq, info, boost: 1 });
+ }
+ // ResonanceValueUp increases the other reliquary's resonant effect values.
+ for (const src of active) {
+ if (!src.info.active || !src.info.meta || src.info.meta.fx !== 'ResonanceValueUp') continue;
+ const pct = Number((DB.relicValueUp || {})[String(src.info.id)] || 0);
+ if (!Number.isFinite(pct) || !pct) continue;
+ for (const dst of active) if (dst !== src) dst.boost += pct / 100;
+ }
+ for (const slot of active) {
+ const meta = slot.info.meta;
+ if (!slot.info.active || !meta || meta.fx !== 'StatValueUp' || !Array.isArray(meta.stat)) continue;
+ const value = relicResonanceValue(slot.item, meta);
+ if (value != null) add(meta.stat[0], meta.stat[1] || 'FLAT', value * slot.boost);
  }
  return out;
+ }
+
+ // ── Relic board ──────────────────────────────────────────────────────────
+ // The save stores two reliquaries in relicEquipSaveData.ReliquarySlots. A
+ // reliquary's RelicData.SlotColors holds one random socket colour per socket
+ // (in the same order as DB.reliquaries[key].slots), and RelicUids is indexed by
+ // that socket order. Relics fit a socket of their colour; White relics fit any.
+ function relicItemType(it) {
+  if (!it) return null;
+  const k = baseItemKey(it.ItemKey);
+  return (DB.items[String(it.ItemKey)] && DB.items[String(it.ItemKey)].type) || (DB.items[String(k)] && DB.items[String(k)].type) || null;
+ }
+ function relicStateFromSave(psd) {
+  const items = itemSaveMap(psd);
+  const raw = (((psd || {}).relicEquipSaveData || {}).ReliquarySlots || []).slice(0, 2);
+  const slots = [];
+  for (let i = 0; i < 2; i++) {
+   const rs = raw[i] || {};
+   const ruid = rs.ReliquaryUid;
+   const rq = ruid ? items[String(ruid)] : null;
+   const key = rq ? baseItemKey(rq.ItemKey) : null;
+   const def = key ? DB.reliquaries && DB.reliquaries[String(key)] : null;
+   const n = def && Array.isArray(def.slots) ? def.slots.length : 0;
+   const uids = [];
+   for (let j = 0; j < n; j++) { const u = (rs.RelicUids || [])[j]; uids.push(u ? String(u) : null); }
+   slots.push({ reliquaryUid: ruid ? String(ruid) : null, relicUids: uids });
+  }
+  return { slots };
+ }
+ function relicOwned(psd) {
+  const reliquaries = [], relics = [];
+  for (const it of (psd && psd.itemSaveDatas) || []) {
+   const type = relicItemType(it);
+   const key = String(baseItemKey(it.ItemKey));
+   if (type === 'RELIQUARY') reliquaries.push({ uid: String(it.UniqueId), key, item: it });
+   else if (type === 'RELIC') relics.push({ uid: String(it.UniqueId), key, item: it });
+  }
+  return { reliquaries, relics };
+ }
+ function relicSlotModel(psd, state, index) {
+  const items = itemSaveMap(psd);
+  const slot = ((state && state.slots) || [])[index] || { reliquaryUid: null, relicUids: [] };
+  const rq = slot.reliquaryUid ? items[String(slot.reliquaryUid)] : null;
+  const rkey = rq ? baseItemKey(rq.ItemKey) : null;
+  const rdef = rkey ? DB.reliquaries && DB.reliquaries[String(rkey)] : null;
+  if (!rq || !rdef) return { index, empty: true, reliquary: null, sockets: [], resonance: null };
+  const rd = rq.RelicData || {};
+  const sockets = (rdef.slots || []).map((position, ordinal) => {
+   const color = relicColorName((rd.SlotColors || [])[ordinal]);
+   const uid = (slot.relicUids || [])[ordinal] || null;
+   const it = uid ? items[String(uid)] : null;
+   const relDef = it ? DB.relics && DB.relics[String(baseItemKey(it.ItemKey))] : null;
+   return { ordinal, position, color, uid: uid ? String(uid) : null,
+    relic: it && relDef ? { uid: String(uid), key: String(baseItemKey(it.ItemKey)), item: it, color: relDef.color, stat: relDef.stat, value: Number((it.RelicData || {}).Value) } : null };
+  });
+  const inherents = (rd.InherentStats || []).map(inh => ({
+   type: DB.statTypes && DB.statTypes[String(inh.StatType)] || null,
+   mod: ['FLAT','ADDITIVE','MULTIPLICATIVE'][Number(inh.ModType) || 0] || 'FLAT', value: Number(inh.Value) }));
+  const resonance = relicResonanceInfo(rq);
+  return { index, empty: false, reliquary: { uid: slot.reliquaryUid, key: String(rkey), item: rq, grade: rdef.grade, inherents }, sockets, resonance };
+ }
+ function relicRelicFits(psd, state, slot, ordinal, uid) {
+  const model = relicSlotModel(psd, state, slot);
+  const sock = (model.sockets || []).find(x => x.ordinal === ordinal);
+  const it = uid ? itemSaveMap(psd)[String(uid)] : null;
+  const def = it ? DB.relics && DB.relics[String(baseItemKey(it.ItemKey))] : null;
+  return !!sock && !!def && (def.color === 'White' || def.color === sock.color);
+ }
+ function relicSwapReliquary(psd, state, slot, uid) {
+  const items = itemSaveMap(psd);
+  const old = (state.slots || [])[slot] || { relicUids: [] };
+  const rq = uid ? items[String(uid)] : null;
+  const rkey = rq ? baseItemKey(rq.ItemKey) : null;
+  const rdef = rkey ? DB.reliquaries && DB.reliquaries[String(rkey)] : null;
+  const colors = rq ? relicSocketColors(rq) : [];
+  const sockets = rdef && Array.isArray(rdef.slots) ? rdef.slots : [];
+  const keep = []; let kept = 0, dropped = 0;
+  for (let r = 0; r < sockets.length; r++) {
+   const oldUid = (old.relicUids || [])[r] || null;
+   const oldIt = oldUid ? items[String(oldUid)] : null;
+   const oldDef = oldIt ? DB.relics && DB.relics[String(baseItemKey(oldIt.ItemKey))] : null;
+   if (oldIt && oldDef && (oldDef.color === 'White' || oldDef.color === colors[r])) { keep.push(String(oldUid)); kept++; }
+   else { keep.push(null); if (oldUid) dropped++; }
+  }
+  dropped += (old.relicUids || []).slice(sockets.length).filter(Boolean).length;
+  const slots = (state.slots || []).map((s, i) => i === slot ? { reliquaryUid: uid ? String(uid) : null, relicUids: keep } : { reliquaryUid: s.reliquaryUid, relicUids: (s.relicUids || []).slice() });
+  return { state: { slots }, kept, dropped };
+ }
+ function relicSwapRelic(psd, state, slot, ordinal, uid) {
+  const slots = (state.slots || []).map((s, i) => {
+   const uids = (s.relicUids || []).slice();
+   if (i === slot) uids[ordinal] = uid ? String(uid) : null;
+   return { reliquaryUid: s.reliquaryUid, relicUids: uids };
+  });
+  return { state: { slots } };
+ }
+ function relicContext(psd, stageLevel) {
+  const sl = stageLevel || refStageLevel(psd);
+  const rstats = runeContrib(psd), keys = party(psd), hsm = heroSaveMap(psd);
+  const baseRelic = relicStatLines(psd);
+  const heroes = keys.map(hk => {
+   const h = hsm[hk]; if (!h) return null;
+   const base = heroStats(h, psd, rstats, sl);
+   return { hk, h, base, contrib: base.contrib, uniqueEffects: base.uniqueEffects };
+  }).filter(Boolean);
+  return { psd, sl, dmg: refDamage(psd), rstats, hsm, keys, baseRelic, heroes };
+ }
+ function relicStatsForState(ctx, state) {
+  const p2 = { ...ctx.psd, relicEquipSaveData: { ...((ctx.psd || {}).relicEquipSaveData || {}),
+   ReliquarySlots: ((state && state.slots) || []).map(s => ({ ReliquaryUid: s.reliquaryUid || 0, RelicUids: (s.relicUids || []).map(u => u || 0) })) } };
+  const next = relicStatLines(p2);
+  let dps = 0, minEhp = Infinity;
+  for (const hero of ctx.heroes) {
+   const c = {};
+   for (const [st, mods] of Object.entries(hero.contrib)) { c[st] = {}; for (const [mt, arr] of Object.entries(mods)) c[st][mt] = arr.slice(); }
+   const rm = line => { const [st, mt, v] = line; if (c[st] && c[st][mt]) { const i = c[st][mt].indexOf(v); if (i >= 0) c[st][mt].splice(i, 1); } };
+   for (const line of ctx.baseRelic) rm(line);
+   for (const line of next) { const [st, mt, v] = line; (c[st] = c[st] || {})[mt] = c[st][mt] || []; c[st][mt].push(v); }
+   const s = aggregate(c);
+   dps += effDpsOf(hero.h, p2, s, hero.uniqueEffects);
+   minEhp = Math.min(minEhp, ehp(s, ctx.sl, ctx.dmg));
+  }
+  return { dps, ehp: Number.isFinite(minEhp) ? minEhp : 0 };
+ }
+ function relicReliquaryChoices(psd, ctx, state, slot) {
+  const base = relicStatsForState(ctx, state);
+  const other = ((state.slots || [])[1 - slot] || {}).reliquaryUid;
+  const current = ((state.slots || [])[slot] || {}).reliquaryUid || null;
+  const list = [];
+  for (const o of relicOwned(psd).reliquaries) {
+   if (other && String(other) === o.uid) continue;
+   const sw = relicSwapReliquary(psd, state, slot, o.uid);
+   const st = relicStatsForState(ctx, sw.state);
+   list.push({ uid: o.uid, key: o.key, item: o.item, current: current === o.uid, kept: sw.kept, dropped: sw.dropped,
+    state: sw.state, model: relicSlotModel(psd, sw.state, slot), dps: st.dps, ehp: st.ehp, dDps: st.dps - base.dps, dEhp: st.ehp - base.ehp });
+  }
+  return { base, candidates: list };
+ }
+ function relicRelicChoices(psd, ctx, state, slot, ordinal) {
+  const base = relicStatsForState(ctx, state);
+  const model = relicSlotModel(psd, state, slot);
+  const sock = (model.sockets || []).find(s => s.ordinal === ordinal);
+  if (!sock) return { base, candidates: [], socket: null };
+  const current = ((state.slots || [])[slot] || {}).relicUids?.[ordinal] || null;
+  const used = new Set();
+  for (const s of (state.slots || [])) for (const u of (s.relicUids || [])) if (u) used.add(String(u));
+  const list = [];
+  for (const o of relicOwned(psd).relics) {
+   if (o.uid !== String(current || '') && used.has(o.uid)) continue;
+   const def = DB.relics && DB.relics[o.key];
+   if (!def || !def.stat) continue;
+   if (def.color !== 'White' && def.color !== sock.color) continue;
+   const sw = relicSwapRelic(psd, state, slot, ordinal, o.uid);
+   const st = relicStatsForState(ctx, sw.state);
+   list.push({ uid: o.uid, key: o.key, item: o.item, current: String(current || '') === o.uid, fits: true,
+    color: def.color, stat: def.stat, value: Number((o.item.RelicData || {}).Value), state: sw.state, dps: st.dps, ehp: st.ehp, dDps: st.dps - base.dps, dEhp: st.ehp - base.ehp });
+  }
+  return { base, candidates: list, socket: sock };
  }
 
  function collect(heroSave, psd, runeStats) {
@@ -1812,7 +2061,7 @@
  bestFarm, idleInfo, levelInfo, survival, stageDanger, partyComp, gearTransferVerdicts, enchantAdvisor, affixAdvice, affixCandidates, affixUpgradePlan, lostAffixPlan, isLostItem, skillAdvisor, skillIsDamage, ownedMaterialCounts, apAdvisor,
  xpForecast, petAdvisor, alchemyValue, gearProgression, runeROI, goldPlan, goalPlan, synthesisPlan, forecast,
  collect, aggregate, dps, ehp, power, mitigation,
- runeContrib, itemStatLines, uniqueModIdForGear, uniqueModText, uniqueModCoverage, uniqueModActiveForHero, uniqueModSkillLinked, uniqueModsForLoadout, uniqueEffectsForLoadout, relicStatLines, gold, party, heroSaveMap, gearStatLines, expToNext, partyExp, totalClears, stageClearCount, playerLogClearTimes, unlockedPlagueKeys, plagueInfo, cumXP, ticksToUnix, stageUnlocked,
+ runeContrib, itemStatLines, uniqueModIdForGear, uniqueModText, uniqueModCoverage, uniqueModActiveForHero, uniqueModSkillLinked, uniqueModsForLoadout, uniqueEffectsForLoadout, relicStatLines, relicColorName, relicSocketColors, relicResonanceInfo, relicResonanceText, relicStatText, relicPoolStatText, relicStateFromSave, relicOwned, relicSlotModel, relicRelicFits, relicSwapReliquary, relicSwapRelic, relicContext, relicStatsForState, relicReliquaryChoices, relicRelicChoices, gold, party, heroSaveMap, gearStatLines, expToNext, partyExp, totalClears, stageClearCount, playerLogClearTimes, unlockedPlagueKeys, plagueInfo, cumXP, ticksToUnix, stageUnlocked,
  bestParkStage, refStageLevel, refDamage, projectLevel, fitFactor,
  bandOfLevel, dropBands, dropStages, favFarm, chestInfo, chestPlan, inventory, storageGrid,
  OFFLINE_RUNES: { gold: OFFLINE_GOLD_RUNES, exp: OFFLINE_EXP_RUNES, unlock: OFFLINE_UNLOCK_RUNE } };

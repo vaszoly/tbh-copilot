@@ -160,7 +160,7 @@ async function main() {
     'tbhNames', 'tbhRunes', 'tbhRuneCosts', 'tbhSkillTree', 'tbhPets',
     'tbhChestNames', 'heroStatCalc', 'gradeConstants',
     'useWikiBackTo', 'obtainSources', 'itemI18n', 'patchNotesData',
-    'relicData', 'relicHelpers', 'game-data-uniquemods', 'builds',
+    'relicData', 'relicHelpers', 'relicResonanceData', 'game-data-uniquemods', 'builds',
   ];
   const files = {};
   for (const n of names) {
@@ -225,6 +225,9 @@ async function main() {
       .map(m => [m[1], m[2]])
   );
   const relicLocalNames = { 'en-US': relicNames };
+  const relicLocalRes = { 'en-US': relicNameObj.res || {} };
+  const relicLocalStat = { 'en-US': relicNameObj.relicStat || {} };
+  const relicLocalPool = { 'en-US': relicNameObj.poolStat || {} };
   for (const [loc, fn] of Object.entries(relicLocaleFiles)) {
     const app = LOCALE_MAP[loc];
     if (!app) continue;
@@ -233,8 +236,32 @@ async function main() {
     try {
       const obj = evalObject(src, first);
       relicLocalNames[app] = obj.names || {};
+      if (obj.res) relicLocalRes[app] = obj.res;
+      if (obj.relicStat) relicLocalStat[app] = obj.relicStat;
+      if (obj.poolStat) relicLocalPool[app] = obj.poolStat;
     } catch (e) { log('relic locale parse failed:', loc, e.message); }
   }
+  // Resonance conditions/effects plus the localised stat text used by the relic board.
+  const relicResonanceRaw = vm.runInNewContext('(' + extractBalancedArray(relicSrc, relicSrc.indexOf('[{key:20101,need')) + ')', {});
+  const relicColors = vm.runInNewContext('(' + extractBalancedArray(relicSrc, relicSrc.indexOf('[`Red`')) + ')', {});
+  const relicValueUp = evalObject(relicSrc, relicSrc.indexOf('{', relicSrc.indexOf('s={20509')));
+  const relicEffectSrc = read('relicResonanceData');
+  const relicEffects = evalObject(relicEffectSrc, relicEffectSrc.indexOf('{'));
+  const relicResonances = {};
+  for (const r of relicResonanceRaw) {
+    const id = String(r.key), e = relicEffects[id] || {};
+    relicResonances[id] = { need: r.need, mod: r.mod, ...(e.fx ? { fx: e.fx } : {}), ...(e.p ? { p: e.p } : {}), ...(e.stat ? { stat: e.stat } : {}) };
+  }
+  const relicDataOut = {
+    resonances: relicResonances, text: relicLocalRes, statText: relicLocalStat, poolStat: relicLocalPool,
+    colors: relicColors, socketColors: relicColors.filter(c => c !== 'White'), valueUp: relicValueUp,
+  };
+  const relicDataFile = path.join(ROOT, 'engine', 'relicdata.js');
+  fs.writeFileSync(relicDataFile, '// AUTO-GENERATED from tbhindex relicData/relicResonanceData — resonance conditions/effects, localised relic and reliquary stat text, socket colours.\n' +
+    ';(function(root){\n  var DATA = ' + JSON.stringify(relicDataOut) + ';\n  root.TBH_RELIC_DATA = DATA;\n' +
+    '  if (typeof module !== "undefined" && module.exports) module.exports = DATA;\n})(typeof globalThis !== "undefined" ? globalThis : this);\n');
+  log('relic resonance:', Object.keys(relicResonances).length, '| stat text locales:', Object.keys(relicLocalStat).length,
+      '| pool text locales:', Object.keys(relicLocalPool).length);
   log('relics/reliquaries:', relicsRaw.length + '/' + reliquariesRaw.length, '| names:', Object.keys(relicNames).length,
       '| locales:', Object.keys(relicLocalNames).length);
 
