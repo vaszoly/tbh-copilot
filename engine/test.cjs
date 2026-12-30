@@ -357,6 +357,44 @@ ok(E.relicResonanceInfo(boostRq).active, 'ResonanceValueUp reliquary can activat
 const boostCdr = E.relicStatLines(boostPsd).filter(l => l[0] === 'CooldownReduction').reduce((a, l) => a + l[2], 0);
 eq(boostCdr, 125, 'ResonanceValueUp boosts the other reliquary resonance by 50%');
 
+console.log('\n-- relic reroll optimizer --');
+eq(relicState.slots[0].colors.join(','), 'Blue,Blue,Red', 'working relic state keeps the rolled socket colours');
+const rerollBest = E.relicBestReroll(relicPsd, ctx, relicState, 0, '990001', 'dps');
+ok(rerollBest && rerollBest.active, 'best reroll keeps the active Cooldown Reduction resonance');
+eq(rerollBest.kept, 3, 'best reroll keeps all three current relics');
+eq(rerollBest.state.slots[0].colors.length, 3, 'best reroll state carries the rerolled socket colours');
+const directBest = E.relicBestReroll(relicPsd, ctx, relicState, 0, '990001', 'dps');
+ok(directBest.dps >= relicStats.dps, 'best reroll never scores below the current state');
+const yellowA = { UniqueId: 990011, ItemKey: 730001, RelicData: { Value: 30 } };
+const yellowB = { UniqueId: 990012, ItemKey: 730002, RelicData: { Value: 20 } };
+const commanderRq = { UniqueId: 990101, ItemKey: 793013, RelicData: { SlotColors: [0, 2, 2], InherentStats: [{ StatType: 1, ModType: 1, Value: 225 }], ResonanceParams: [{ PartyModKey: 20113, Values: [0, 0] }] } };
+const commanderPsd = { ...relicPsd, itemSaveDatas: [...relicPsd.itemSaveDatas, yellowA, yellowB, commanderRq],
+  relicEquipSaveData: { ReliquarySlots: [{ ReliquaryUid: 990101, RelicUids: [990004, 990011, 990012] }, { ReliquaryUid: 0, RelicUids: [] }] } };
+const cctx = E.relicContext(commanderPsd), cstate = E.relicStateFromSave(commanderPsd);
+const commanderBest = E.relicBestReroll(commanderPsd, cctx, cstate, 0, '990101', 'dps');
+ok(commanderBest && commanderBest.active, 'Commander positive resonance is active when it costs no relics');
+eq(commanderBest.kept, 3, 'Commander best reroll keeps all three relics');
+const commanderBluePsd = { ...relicPsd, itemSaveDatas: [...relicPsd.itemSaveDatas, commanderRq],
+  relicEquipSaveData: { ReliquarySlots: [{ ReliquaryUid: 990101, RelicUids: [990002, 990003, 990004] }, { ReliquaryUid: 0, RelicUids: [] }] } };
+const cbctx = E.relicContext(commanderBluePsd), cbstate = E.relicStateFromSave(commanderBluePsd);
+const commanderBlueBest = E.relicBestReroll(commanderBluePsd, cbctx, cbstate, 0, '990101', 'dps');
+ok(commanderBlueBest && !commanderBlueBest.active, 'Commander resonance is left inactive when activating would drop a relic for an unmodeled ability');
+eq(commanderBlueBest.kept, 3, 'inactive best case keeps all three current relics');
+eq(commanderBlueBest.state.slots[0].colors.join(','), 'Red,Red,Blue', 'best inactive reroll proposes the colour layout that fits the kept relics');
+const vengefulRq = { UniqueId: 990102, ItemKey: 794021, RelicData: { SlotColors: [0, 0, 1], InherentStats: [{ StatType: 1, ModType: 1, Value: 275 }, { StatType: 5, ModType: 1, Value: 185 }], ResonanceParams: [{ PartyModKey: 20208, Values: [0, 0] }] } };
+const vengefulPsd = { ...relicPsd, itemSaveDatas: [...relicPsd.itemSaveDatas, vengefulRq],
+  relicEquipSaveData: { ReliquarySlots: [{ ReliquaryUid: 990102, RelicUids: [990004, 990002, 990003] }, { ReliquaryUid: 0, RelicUids: [] }] } };
+const vctx = E.relicContext(vengefulPsd), vstate = E.relicStateFromSave(vengefulPsd);
+const vengefulBest = E.relicBestReroll(vengefulPsd, vctx, vstate, 0, '990102', 'dps');
+ok(vengefulBest && !vengefulBest.active, 'Vengeful resonance is inactive because its requirements exceed its sockets');
+const tradeRq = { UniqueId: 990103, ItemKey: 793002, RelicData: { SlotColors: [0, 0, 1], InherentStats: [{ StatType: 1, ModType: 1, Value: 200 }], ResonanceParams: [{ PartyModKey: 20102, Values: [0, 0] }] } };
+const redRelic2 = { UniqueId: 990020, ItemKey: 710001, RelicData: { Value: 25 } };
+const tradePsd = { ...relicPsd, itemSaveDatas: [...relicPsd.itemSaveDatas, tradeRq, redRelic2],
+  relicEquipSaveData: { ReliquarySlots: [{ ReliquaryUid: 990103, RelicUids: [990004, 990020, 990002] }, { ReliquaryUid: 0, RelicUids: [] }] } };
+const tctx = E.relicContext(tradePsd), tstate = E.relicStateFromSave(tradePsd);
+const tradeBest = E.relicBestReroll(tradePsd, tctx, tstate, 0, '990103', 'dps');
+ok(tradeBest && !tradeBest.active, 'tradeoff resonance is left inactive when the model cannot price it');
+
 console.log('\n-- unique stats --');
 ok(/Meteor Strike.*30%/.test(E.uniqueModText('30031')), 'unique effect text resolves for Eternal Staff Meteor cooldown');
 ok(E.itemStatLines({ ItemKey: 517193 }, '517193').some(x => x[0] === 'MaxHp' && x[1] === 'FLAT' && x[2] === 1000), 'direct unique Max HP is part of the item stat package');

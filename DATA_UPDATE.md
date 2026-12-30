@@ -198,9 +198,26 @@ together with `gamedata.js`; the test suite now has 260 assertions, including
 the new socket-colour, fit, resonance, ResonanceValueUp, party-total parity and
 owned-picker regressions.
 
+### Best socket rerolls
+
+Because reliquary socket colours can be rerolled, the candidate list no longer
+freezes the saved colours. For each candidate the engine searches every subset
+of the relics currently socketed in that slot and both resonance states, builds
+feasible socket-colour rolls, includes the modelled numeric resonance effects,
+and picks the best result for the selected DPS/EHP sort. The card shows the best
+roll's colour counts and the resulting Active/Inactive state.
+
+Unmodelled abilities are not assumed to help: conditional or trade-off effects
+stay inactive when the model cannot price them, and a positive unmodelled effect
+is only chosen when it costs no socketed relic. This is why, for example, the
+Commander's leader buff can be active while the Vengeful's ally-death buff stays
+inactive (its 3 sockets cannot satisfy a 4-colour requirement). The optimizer
+intentionally uses the current slot's relic pool; the per-socket comparison
+remains the place to swap individual relics.
+
 ## Verification
 
-- `node engine/test.cjs` — 260 assertions, including version, item/gear counts,
+- `node engine/test.cjs` — 272 assertions, including version, item/gear counts,
   rune-tree connectivity, new-area rows, post-1.01 hero values, relic stat
   contribution, rolled gear inherents, applied affixes, material-level affix
   candidates/ownership, affix replacement targets, gear deltas with rolled item

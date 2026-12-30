@@ -230,13 +230,28 @@
   for (let i = 0; i < slots.length; i++) out.push(relicColorName(raw[i]));
   return out;
  }
- function relicResonanceInfo(item) {
+ // Resonance abilities are informational unless we can put a number on them.
+ // The trade-off ones are the game's "in exchange"/replacement effects; when
+ // the model cannot value them, keeping them inactive is the safer best case.
+ const RELIC_RESONANCE_TRADEOFF = new Set([
+  'FrozenFireIgnite', 'CooldownReductionToSkillDamage', 'ProjectileCountUpDamageDown',
+  'FrozenTargetCritDamageUp', 'ColdCausesChillFireDamageDown', 'ChaosDamageCritConvert',
+  'LifestealDoubleDisableOtherHeal', 'NoCooldownMaxHpCost', 'NoBaseAttackCountMaxHpCost',
+  'ElementLock', 'ElementConvertToChaos',
+ ]);
+ function relicResonancePolarity(info) {
+  const fx = info && info.meta && info.meta.fx;
+  if (!fx) return 'none';
+  if (fx === 'StatValueUp' || fx === 'ResonanceValueUp') return 'modeled';
+  return RELIC_RESONANCE_TRADEOFF.has(fx) ? 'tradeoff' : 'positive';
+ }
+ function relicResonanceInfo(item, colorsOverride) {
   const key = item && item.ItemKey != null ? baseItemKey(item.ItemKey) : '';
   const def = key ? DB.reliquaries && DB.reliquaries[String(key)] : null;
   const id = def && Array.isArray(def.resonance) && def.resonance.length ? String(def.resonance[0]) : null;
   if (!id) return null;
   const meta = DB.relicResonances && DB.relicResonances[id] ? DB.relicResonances[id] : null;
-  const colors = relicSocketColors(item), counts = {};
+  const colors = Array.isArray(colorsOverride) ? colorsOverride.map(relicColorName) : relicSocketColors(item), counts = {};
   for (const c of colors) counts[c] = (counts[c] || 0) + 1;
   const active = !!meta && (meta.need || []).every(([c, n]) => (counts[c] || 0) >= Number(n || 0));
   return { id, meta, need: meta && meta.need ? meta.need : [], active, colors, counts };
@@ -348,7 +363,7 @@
    const n = def && Array.isArray(def.slots) ? def.slots.length : 0;
    const uids = [];
    for (let j = 0; j < n; j++) { const u = (rs.RelicUids || [])[j]; uids.push(u ? String(u) : null); }
-   slots.push({ reliquaryUid: ruid ? String(ruid) : null, relicUids: uids });
+   slots.push({ reliquaryUid: ruid ? String(ruid) : null, relicUids: uids, colors: rq ? relicSocketColors(rq) : [] });
   }
   return { slots };
  }
@@ -370,8 +385,9 @@
   const rdef = rkey ? DB.reliquaries && DB.reliquaries[String(rkey)] : null;
   if (!rq || !rdef) return { index, empty: true, reliquary: null, sockets: [], resonance: null };
   const rd = rq.RelicData || {};
+  const slotsColors = Array.isArray(slot.colors) ? slot.colors.map(relicColorName) : relicSocketColors(rq);
   const sockets = (rdef.slots || []).map((position, ordinal) => {
-   const color = relicColorName((rd.SlotColors || [])[ordinal]);
+   const color = relicColorName(slotsColors[ordinal]);
    const uid = (slot.relicUids || [])[ordinal] || null;
    const it = uid ? items[String(uid)] : null;
    const relDef = it ? DB.relics && DB.relics[String(baseItemKey(it.ItemKey))] : null;
@@ -381,7 +397,7 @@
   const inherents = (rd.InherentStats || []).map(inh => ({
    type: DB.statTypes && DB.statTypes[String(inh.StatType)] || null,
    mod: ['FLAT','ADDITIVE','MULTIPLICATIVE'][Number(inh.ModType) || 0] || 'FLAT', value: Number(inh.Value) }));
-  const resonance = relicResonanceInfo(rq);
+  const resonance = relicResonanceInfo(rq, slotsColors);
   return { index, empty: false, reliquary: { uid: slot.reliquaryUid, key: String(rkey), item: rq, grade: rdef.grade, inherents }, sockets, resonance };
  }
  function relicRelicFits(psd, state, slot, ordinal, uid) {
@@ -408,14 +424,14 @@
    else { keep.push(null); if (oldUid) dropped++; }
   }
   dropped += (old.relicUids || []).slice(sockets.length).filter(Boolean).length;
-  const slots = (state.slots || []).map((s, i) => i === slot ? { reliquaryUid: uid ? String(uid) : null, relicUids: keep } : { reliquaryUid: s.reliquaryUid, relicUids: (s.relicUids || []).slice() });
+  const slots = (state.slots || []).map((s, i) => i === slot ? { reliquaryUid: uid ? String(uid) : null, relicUids: keep, colors } : { reliquaryUid: s.reliquaryUid, relicUids: (s.relicUids || []).slice(), colors: (s.colors || []).slice() });
   return { state: { slots }, kept, dropped };
  }
  function relicSwapRelic(psd, state, slot, ordinal, uid) {
   const slots = (state.slots || []).map((s, i) => {
    const uids = (s.relicUids || []).slice();
    if (i === slot) uids[ordinal] = uid ? String(uid) : null;
-   return { reliquaryUid: s.reliquaryUid, relicUids: uids };
+   return { reliquaryUid: s.reliquaryUid, relicUids: uids, colors: (s.colors || []).slice() };
   });
   return { state: { slots } };
  }
@@ -432,7 +448,7 @@
  }
  function relicStatsForState(ctx, state) {
   const p2 = { ...ctx.psd, relicEquipSaveData: { ...((ctx.psd || {}).relicEquipSaveData || {}),
-   ReliquarySlots: ((state && state.slots) || []).map(s => ({ ReliquaryUid: s.reliquaryUid || 0, RelicUids: (s.relicUids || []).map(u => u || 0) })) } };
+   ReliquarySlots: ((state && state.slots) || []).map(s => ({ ReliquaryUid: s.reliquaryUid || 0, RelicUids: (s.relicUids || []).map(u => u || 0), Colors: (s.colors || []).slice() })) } };
   const next = relicStatLines(p2);
   let dps = 0, minEhp = Infinity;
   for (const hero of ctx.heroes) {
@@ -447,17 +463,136 @@
   }
   return { dps, ehp: Number.isFinite(minEhp) ? minEhp : 0 };
  }
- function relicReliquaryChoices(psd, ctx, state, slot) {
+ function relicColorCounts(colors) {
+  const counts = {};
+  for (const c of colors || []) counts[c] = (counts[c] || 0) + 1;
+  return counts;
+ }
+ // Build a socket-colour multiset that fits the selected relics and either
+ // satisfies the resonance requirement or deliberately misses it.
+ function relicPlanColors(selected, n, need, makeActive, hasResonance) {
+  const forced = {}; let nonWhite = 0;
+  for (const r of selected) {
+   if (r.color === 'White') continue;
+   forced[r.color] = (forced[r.color] || 0) + 1; nonWhite++;
+  }
+  const free = n - nonWhite;
+  const counts = { ...forced };
+  if (free < 0) return null;
+  if (hasResonance && makeActive) {
+   let deficit = 0;
+   for (const [c, req] of need || []) deficit += Math.max(0, Number(req || 0) - (forced[c] || 0));
+   if (deficit > free) return null;
+   for (const [c, req] of need || []) {
+    const d = Math.max(0, Number(req || 0) - (forced[c] || 0));
+    if (d) counts[c] = (counts[c] || 0) + d;
+   }
+   counts.Red = (counts.Red || 0) + (free - deficit);
+  } else if (hasResonance) {
+   if (!need || !need.length) return null;
+   if ((need || []).every(([c, req]) => (forced[c] || 0) >= Number(req || 0))) return null;
+   const target = (need || []).find(([c, req]) => (forced[c] || 0) < Number(req || 0));
+   if (!target) return null;
+   const fill = (DB.relicSocketColors || ['Red','Blue','Yellow','Purple']).find(c => c !== target[0]) || 'Red';
+   counts[fill] = (counts[fill] || 0) + free;
+  } else {
+   counts.Red = (counts.Red || 0) + free;
+  }
+  const order = DB.relicSocketColors || ['Red','Blue','Yellow','Purple'];
+  const colors = [];
+  for (const c of order) for (let i = 0; i < (counts[c] || 0); i++) colors.push(c);
+  return colors.length === n ? colors : null;
+ }
+ function relicPlanAssign(selected, colors) {
+  const uids = new Array(colors.length).fill(null);
+  const free = colors.map((c, i) => ({ c, i, used: false }));
+  for (const r of selected) {
+   if (r.color === 'White') continue;
+   const slot = free.find(x => !x.used && x.c === r.color);
+   if (!slot) return null;
+   slot.used = true; uids[slot.i] = r.uid;
+  }
+  for (const r of selected) {
+   if (r.color !== 'White') continue;
+   const slot = free.find(x => !x.used);
+   if (!slot) return null;
+   slot.used = true; uids[slot.i] = r.uid;
+  }
+  return uids;
+ }
+ function relicPlanBetter(a, b, metric, polarity) {
+  const sa = metric === 'ehp' ? a.ehp : a.dps, sb = metric === 'ehp' ? b.ehp : b.dps;
+  if (sa !== sb) return sa > sb;
+  if (a.kept !== b.kept) return a.kept > b.kept;
+  const oa = metric === 'ehp' ? a.dps : a.ehp, ob = metric === 'ehp' ? b.dps : b.ehp;
+  if (oa !== ob) return oa > ob;
+  const aa = !!a.active, ab = !!b.active;
+  if (aa !== ab) return polarity === 'tradeoff' ? !aa : aa;
+  return false;
+ }
+ function relicStateWithPlan(state, slot, uid, relicUids, colors) {
+  return { slots: (state.slots || []).map((s, i) => i === slot
+   ? { reliquaryUid: uid ? String(uid) : null, relicUids, colors }
+   : { reliquaryUid: s.reliquaryUid, relicUids: (s.relicUids || []).slice(), colors: (s.colors || []).slice() }) };
+ }
+ // For a candidate reliquary, search every subset of the relics currently in
+ // the slot and every resonance state. Socket colours are free to roll. This is
+ // deliberately per-candidate: the two equipped slots stay independent.
+ function relicBestReroll(psd, ctx, state, slot, uid, metric) {
+  const items = itemSaveMap(psd), cand = items[String(uid)];
+  if (!cand) return null;
+  const key = String(baseItemKey(cand.ItemKey));
+  const def = DB.reliquaries && DB.reliquaries[key];
+  if (!def) return null;
+  const n = (def.slots || []).length;
+  const info = relicResonanceInfo(cand);
+  const hasResonance = !!(info && info.meta);
+  const need = info && info.need ? info.need : [];
+  const polarity = relicResonancePolarity(info);
+  const poolUids = (((state.slots || [])[slot] || {}).relicUids || []).filter(Boolean);
+  const pool = poolUids.map(u => {
+   const it = items[String(u)]; if (!it) return null;
+   const rk = String(baseItemKey(it.ItemKey));
+   const rd = DB.relics && DB.relics[rk];
+   return rd ? { uid: String(u), color: rd.color || 'Red', key: rk, item: it } : null;
+  }).filter(Boolean);
+  let best = null;
+  const modes = !hasResonance ? [false] : (need.length ? [true, false] : [true]);
+  for (let mask = 0; mask < (1 << pool.length); mask++) {
+   const selected = pool.filter((_, i) => (mask >> i) & 1);
+   if (selected.length > n) continue;
+   for (const makeActive of modes) {
+    const colors = relicPlanColors(selected, n, need, makeActive, hasResonance);
+    if (!colors) continue;
+    const relicUids = relicPlanAssign(selected, colors);
+    if (!relicUids) continue;
+    const next = relicStateWithPlan(state, slot, uid, relicUids, colors);
+    const st = relicStatsForState(ctx, next);
+    const plan = { uid: String(uid), key, item: cand, state: next, dps: st.dps, ehp: st.ehp,
+     kept: selected.length, dropped: pool.length - selected.length, colors,
+     active: hasResonance ? need.every(([c, req]) => (relicColorCounts(colors)[c] || 0) >= Number(req || 0)) : false };
+    if (polarity === 'tradeoff' && hasResonance && best) {
+     if (!best.active && plan.active) continue;
+     if (best.active && !plan.active) { best = plan; continue; }
+    }
+    if (!best || relicPlanBetter(plan, best, metric, polarity)) best = plan;
+   }
+  }
+  return best;
+ }
+ function relicReliquaryChoices(psd, ctx, state, slot, metric) {
+  metric = metric === 'ehp' ? 'ehp' : 'dps';
   const base = relicStatsForState(ctx, state);
   const other = ((state.slots || [])[1 - slot] || {}).reliquaryUid;
   const current = ((state.slots || [])[slot] || {}).reliquaryUid || null;
   const list = [];
   for (const o of relicOwned(psd).reliquaries) {
    if (other && String(other) === o.uid) continue;
-   const sw = relicSwapReliquary(psd, state, slot, o.uid);
-   const st = relicStatsForState(ctx, sw.state);
-   list.push({ uid: o.uid, key: o.key, item: o.item, current: current === o.uid, kept: sw.kept, dropped: sw.dropped,
-    state: sw.state, model: relicSlotModel(psd, sw.state, slot), dps: st.dps, ehp: st.ehp, dDps: st.dps - base.dps, dEhp: st.ehp - base.ehp });
+   const best = relicBestReroll(psd, ctx, state, slot, o.uid, metric);
+   if (!best) continue;
+   list.push({ uid: o.uid, key: o.key, item: o.item, current: current === o.uid, kept: best.kept, dropped: best.dropped,
+    state: best.state, model: relicSlotModel(psd, best.state, slot), dps: best.dps, ehp: best.ehp,
+    dDps: best.dps - base.dps, dEhp: best.ehp - base.ehp, best: true, active: best.active, colors: best.colors });
   }
   return { base, candidates: list };
  }
@@ -2061,7 +2196,7 @@
  bestFarm, idleInfo, levelInfo, survival, stageDanger, partyComp, gearTransferVerdicts, enchantAdvisor, affixAdvice, affixCandidates, affixUpgradePlan, lostAffixPlan, isLostItem, skillAdvisor, skillIsDamage, ownedMaterialCounts, apAdvisor,
  xpForecast, petAdvisor, alchemyValue, gearProgression, runeROI, goldPlan, goalPlan, synthesisPlan, forecast,
  collect, aggregate, dps, ehp, power, mitigation,
- runeContrib, itemStatLines, uniqueModIdForGear, uniqueModText, uniqueModCoverage, uniqueModActiveForHero, uniqueModSkillLinked, uniqueModsForLoadout, uniqueEffectsForLoadout, relicStatLines, relicColorName, relicSocketColors, relicResonanceInfo, relicResonanceText, relicStatText, relicPoolStatText, relicStateFromSave, relicOwned, relicSlotModel, relicRelicFits, relicSwapReliquary, relicSwapRelic, relicContext, relicStatsForState, relicReliquaryChoices, relicRelicChoices, gold, party, heroSaveMap, gearStatLines, expToNext, partyExp, totalClears, stageClearCount, playerLogClearTimes, unlockedPlagueKeys, plagueInfo, cumXP, ticksToUnix, stageUnlocked,
+ runeContrib, itemStatLines, uniqueModIdForGear, uniqueModText, uniqueModCoverage, uniqueModActiveForHero, uniqueModSkillLinked, uniqueModsForLoadout, uniqueEffectsForLoadout, relicStatLines, relicColorName, relicSocketColors, relicResonanceInfo, relicResonanceText, relicStatText, relicPoolStatText, relicBestReroll, relicStateFromSave, relicOwned, relicSlotModel, relicRelicFits, relicSwapReliquary, relicSwapRelic, relicContext, relicStatsForState, relicReliquaryChoices, relicRelicChoices, gold, party, heroSaveMap, gearStatLines, expToNext, partyExp, totalClears, stageClearCount, playerLogClearTimes, unlockedPlagueKeys, plagueInfo, cumXP, ticksToUnix, stageUnlocked,
  bestParkStage, refStageLevel, refDamage, projectLevel, fitFactor,
  bandOfLevel, dropBands, dropStages, favFarm, chestInfo, chestPlan, inventory, storageGrid,
  OFFLINE_RUNES: { gold: OFFLINE_GOLD_RUNES, exp: OFFLINE_EXP_RUNES, unlock: OFFLINE_UNLOCK_RUNE } };
